@@ -130,7 +130,7 @@ const playQuarterPattern = async (page: Page, key: Locator) => {
 export const VIDEO_SCENARIO_DEFINITIONS: Record<VideoScenario, VideoScenarioDefinition> = {
   [VIDEO_SCENARIO.PLAY_FROM_START_5S]: {
     name: VIDEO_SCENARIO.PLAY_FROM_START_5S,
-    description: "Drag a track, return automatically to editing, then capture five seconds of playback from beat 0.",
+    description: "Reorder a track, play from beat 0, solo two tracks and restore the mix.",
     capture: async (page) => {
       await openApp(page);
       await applySelectionReviewFraming(page);
@@ -145,7 +145,13 @@ export const VIDEO_SCENARIO_DEFINITIONS: Record<VideoScenario, VideoScenarioDefi
       await getTransportButton(page, "Play").click();
       await expect(reorderHandle).toBeDisabled();
       await waitForPlaybackToAdvance(page);
-      await page.waitForTimeout(playbackDurationMs);
+      const solo = page.locator('[data-track-chrome="solo-button"]');
+      for (const index of [0, 1, 0, 1]) {
+        await page.waitForTimeout(playbackDurationMs / 5);
+        await solo.nth(index).click();
+      }
+      await expect(page.locator('[data-track-chrome="solo-button"][aria-pressed="true"]')).toHaveCount(0);
+      await page.waitForTimeout(playbackDurationMs / 5);
     }
   },
   [VIDEO_SCENARIO.RECORD_FROM_START_8S]: {

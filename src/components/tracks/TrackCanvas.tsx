@@ -24,7 +24,7 @@ import { useTrackCanvasPlayheadAutoScroll } from "@/hooks/tracks/useTrackCanvasP
 import { useTrackCanvasPopovers } from "@/hooks/tracks/useTrackCanvasPopovers";
 import { useTrackCanvasWheelPitchEditing } from "@/hooks/tracks/useTrackCanvasWheelPitchEditing";
 import { clamp01 } from "@/lib/numeric";
-import { isTrackVolumeMuted } from "@/lib/trackVolume";
+import { hasSolo, isPlaybackMuted, isTrackVolumeMuted } from "@/lib/trackVolume";
 import { Track } from "@/types/music";
 export type {
   TimelineActionsPopoverRequest,
@@ -134,7 +134,11 @@ export function TrackCanvas(props: TrackCanvasProps) {
     });
     return clamp01((x - sliderStartX) / Math.max(1, sliderEndX - sliderStartX));
   };
-  const isTrackSilenced = useCallback((track: Track) => track.mute || isTrackVolumeMuted(track.volume), []);
+  const soloActive = hasSolo(project.tracks);
+  const isTrackSilenced = useCallback(
+    (track: Track) => isPlaybackMuted(track, soloActive) || isTrackVolumeMuted(track.volume),
+    [soloActive]
+  );
   const getSelectionPopoverAnchorPosition = useCallback(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper || !selectionBeatRange) {

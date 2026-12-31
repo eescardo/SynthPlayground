@@ -5,7 +5,7 @@ import { AudioEngine } from "@/audio/engine";
 import { toAudioProject } from "@/audio/audioProject";
 import { TRACK_PAN_AUTOMATION_ID, TRACK_VOLUME_AUTOMATION_ID } from "@/lib/macroAutomation";
 import { createSproutError, SproutErrorSetter, toError } from "@/lib/sproutErrors";
-import { clampTrackVolume, isTrackVolumeMuted } from "@/lib/trackVolume";
+import { clampTrackVolume, hasSolo, isTrackVolumeMuted } from "@/lib/trackVolume";
 import { clampTrackPan } from "@/lib/trackPan";
 import { ProjectAssetLibrary } from "@/types/assets";
 import { Project } from "@/types/music";
@@ -37,7 +37,8 @@ export const getTrackMuteForVolumeChange = (
   volume: number
 ): { muted: boolean; changed: boolean } | null => {
   const currentTrack = project.tracks.find((track) => track.id === trackId);
-  if (!currentTrack) {
+  // During Solo the fader controls gain only. Leave the normal mix's mute switch alone.
+  if (!currentTrack || hasSolo(project.tracks)) {
     return null;
   }
   const muted = isTrackVolumeMuted(clampTrackVolume(volume));

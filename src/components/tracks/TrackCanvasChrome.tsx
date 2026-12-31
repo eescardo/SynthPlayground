@@ -36,7 +36,7 @@ import {
   TrackHostAutomationDescriptor
 } from "@/lib/macroAutomation";
 import { resolvePatchPresetStatus, resolvePatchSource } from "@/lib/patch/source";
-import { isTrackVolumeMuted } from "@/lib/trackVolume";
+import { hasSolo, isPlaybackMuted, isTrackVolumeMuted } from "@/lib/trackVolume";
 import { trackPanToLabel, trackPanToTone, TRACK_PAN_CENTER } from "@/lib/trackPan";
 import { VerticalDirection } from "@/types/direction";
 import { Project } from "@/types/music";
@@ -310,6 +310,7 @@ export function TrackHeaderChrome({
   automationActions
 }: TrackHeaderChromeProps) {
   const renameActivation = useRenameActivation<string>();
+  const soloActive = hasSolo(project.tracks);
   const [chromeHovered, setChromeHovered] = useState(false);
   const [hoveredHandleId, setHoveredHandleId] = useState<string | null>(null);
   const [focusedHandleId, setFocusedHandleId] = useState<string | null>(null);
@@ -367,9 +368,8 @@ export function TrackHeaderChrome({
         const volumeLane = getTrackVolumeLane(track);
         const panLane = getTrackPanLane(track);
         const selected = selectedTrackId === track.id;
-        const effectiveVolume = track.mute ? 0 : track.volume;
-        const trackSilenced = track.mute || isTrackVolumeMuted(track.volume);
-        const rememberedVolume = track.volume;
+        const silencedBySolo = soloActive && !track.solo;
+        const trackSilenced = isPlaybackMuted(track, soloActive) || isTrackVolumeMuted(track.volume);
         const hostRows = TRACK_HOST_AUTOMATION_DESCRIPTORS.map((descriptor) => ({
           descriptor,
           lane: descriptor.resolveLane(track),
@@ -481,8 +481,26 @@ export function TrackHeaderChrome({
             </button>
             <button
               type="button"
+              className={styles.soloButton}
+              data-track-chrome="solo-button"
+              aria-label={`Solo ${track.name}`}
+              aria-pressed={Boolean(track.solo)}
+              title={track.solo ? "Turn off Solo" : soloActive ? "Add to Solo" : "Solo this track"}
+              style={{ top: `${layout.y + SPEAKER_Y_OFFSET}px` }}
+              onClick={(event) => {
+                event.stopPropagation();
+                closeMixerPopovers();
+                trackActions.onToggleTrackSolo(track.id);
+              }}
+            >
+              S
+            </button>
+            <button
+              type="button"
               className={styles.volumeButton}
               data-track-chrome="volume-button"
+              data-silenced-by-solo={silencedBySolo}
+              title={soloActive ? `${track.mute ? "Unmute" : "Mute"} in the normal mix. Solo stays active.` : undefined}
               aria-label={`Track volume for ${track.name}`}
               aria-expanded={volumePopoverTrackId === track.id}
               style={{
@@ -539,9 +557,9 @@ export function TrackHeaderChrome({
             {volumePopoverTrackId === track.id && (
               <TrackVolumePopover
                 trackName={track.name}
-                effectiveVolume={effectiveVolume}
-                rememberedVolume={rememberedVolume}
+                volume={track.volume}
                 muted={Boolean(track.mute)}
+                soloActive={soloActive}
                 automated={Boolean(volumeLane)}
                 top={`${volumePopoverPosition?.top ?? layout.y + 6}px`}
                 left={`${volumePopoverPosition?.left ?? 164}px`}
@@ -549,7 +567,7 @@ export function TrackHeaderChrome({
                 onMouseLeave={() => scheduleVolumePopoverDismiss()}
                 onVolumeChange={(volume, options) => {
                   trackActions.onSetTrackVolume(track.id, volume, options);
-                  if (options?.commit) {
+                  if (options?.commit && !silencedBySolo) {
                     trackActions.onPreviewTrackVolume(track.id, volume);
                   }
                 }}
@@ -566,7 +584,7 @@ export function TrackHeaderChrome({
                 left={`${panPopoverPosition?.left ?? 164}px`}
                 onPanChange={(pan, options) => {
                   trackActions.onSetTrackPan(track.id, pan, options);
-                  if (options?.commit) {
+                  if (options?.commit && !silencedBySolo) {
                     trackActions.onPreviewTrackPan(track.id, pan);
                   }
                 }}

@@ -744,7 +744,7 @@
 .track-name-input {
   position: absolute;
   left: 10px;
-  width: 108px;
+  width: var(--track-name-width);
   pointer-events: auto;
   z-index: 3;
   font-size: 0.8rem;

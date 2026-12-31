@@ -1,6 +1,7 @@
 import type { AudioEngine } from "@/audio/engine";
 import type { CommitProjectChange } from "@/lib/projectChanges";
 import { pitchToVoct } from "@/lib/pitch";
+import { hasSolo } from "@/lib/trackVolume";
 import { createSproutError, toError, type SproutErrorSetter } from "@/lib/sproutErrors";
 import type { Project } from "@/types/music";
 
@@ -22,7 +23,7 @@ export function createTrackAudioActions({
 }: TrackAudioOptions) {
   const toggleTrackMute = (trackId: string) => {
     const currentTrack = project.tracks.find((track) => track.id === trackId);
-    if (currentTrack) {
+    if (currentTrack && !hasSolo(project.tracks)) {
       getAudioEngine()?.setTrackMuted(trackId, !currentTrack.mute);
     }
     commitProjectChange(
@@ -31,6 +32,16 @@ export function createTrackAudioActions({
         tracks: current.tracks.map((track) => (track.id === trackId ? { ...track, mute: !track.mute } : track))
       }),
       { actionKey: `track:${trackId}:mute` }
+    );
+  };
+
+  const toggleTrackSolo = (trackId: string) => {
+    commitProjectChange(
+      (current) => ({
+        ...current,
+        tracks: current.tracks.map((track) => (track.id === trackId ? { ...track, solo: !track.solo } : track))
+      }),
+      { actionKey: `track:${trackId}:solo` }
     );
   };
 
@@ -70,5 +81,5 @@ export function createTrackAudioActions({
         );
       });
   };
-  return { toggleTrackMute, changeTrackMacro, previewPlacedNote };
+  return { toggleTrackMute, toggleTrackSolo, changeTrackMacro, previewPlacedNote };
 }
