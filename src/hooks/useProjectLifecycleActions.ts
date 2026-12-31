@@ -65,8 +65,8 @@ export const useProjectLifecycleActions = ({
 }: UseProjectLifecycleActionsArgs) => {
   // The ref also covers a second command arriving before React renders the disabled controls.
   const switchInFlight = useRef(false);
-  const [pending, setPending] = useState<"switch" | "retry" | null>(null);
-  const runExclusive = useCallback(async (operation: () => Promise<void>, kind: "switch" | "retry" = "switch") => {
+  const [pending, setPending] = useState<"switch" | "refresh" | null>(null);
+  const runExclusive = useCallback(async (operation: () => Promise<void>, kind: "switch" | "refresh" = "switch") => {
     if (switchInFlight.current) return;
     switchInFlight.current = true;
     setPending(kind);
@@ -131,6 +131,8 @@ export const useProjectLifecycleActions = ({
       const activeProject = createProjectSnapshot(nextProject);
       await saveProjectState(activeProject, nextAssets);
       activateProjectSnapshot(activeProject, nextAssets);
+      // Edits now belong to the incoming project. Only project commands still need the lock.
+      setPending("refresh");
       await refreshRecents(activeProject.id, previous);
     },
     [activateProjectSnapshot, playback, project, projectAssets, refreshRecents]
@@ -247,7 +249,7 @@ export const useProjectLifecycleActions = ({
   return {
     switching: pending !== null,
     autosavePaused: pending === "switch",
-    retryRecentProjects: refreshFailed ? () => runExclusive(() => refreshRecents(project.id), "retry") : undefined,
+    retryRecentProjects: refreshFailed ? () => runExclusive(() => refreshRecents(project.id), "refresh") : undefined,
     clearCurrentProject,
     cloneProject,
     createNewProject,

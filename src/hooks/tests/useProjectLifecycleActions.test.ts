@@ -1,10 +1,16 @@
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useProjectAutosave } from "@/hooks/app/useAppBootstrap";
 import { useProjectLifecycleActions } from "@/hooks/useProjectLifecycleActions";
 import { createDefaultProject } from "@/lib/patch/presets";
 import { saveProjectState, saveRecentProjectSnapshot, type RecentProjectSnapshot } from "@/lib/persistence";
 import type { ProjectAssetLibrary } from "@/types/assets";
+
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof import("react")>();
+  return { ...react, useState: vi.fn(react.useState), useLayoutEffect: (effect: () => void) => effect() };
+});
 
 vi.mock("@/lib/persistence", () => ({
   saveProjectState: vi.fn(),
@@ -39,15 +45,20 @@ function setup(
     clearTransientComposerUi: vi.fn()
   };
   let actions!: ReturnType<typeof useProjectLifecycleActions>;
-  function Probe() {
+  function Probe({ edit }: { edit?: RecentProjectSnapshot }) {
     // Start once during render so the server probe observes pending state on the resulting rerender.
     const firstRender = !actions;
-    actions = useProjectLifecycleActions(options);
+    const active = edit ? { ...options, project: edit.project, projectAssets: edit.assets } : options;
+    actions = useProjectLifecycleActions(active);
+    useProjectAutosave(active.project, active.projectAssets, !!edit && !actions.autosavePaused);
     if (firstRender) start?.(actions, options.refreshRecentProjects);
     return null;
   }
-  renderToString(createElement(Probe));
-  return { ...options, ...actions };
+  const render = (edit?: RecentProjectSnapshot) => {
+    renderToString(createElement(Probe, { edit }));
+    return actions;
+  };
+  return { ...options, ...render(), render };
 }
 
 describe("clone project", () => {
@@ -106,6 +117,50 @@ describe("clone project", () => {
     await retry;
     await actions.cloneProject("Variation");
     expect(saveProjectState).toHaveBeenCalledOnce();
+  });
+
+  it("autosaves edits to a new project while its Recents refresh still excludes project commands", async () => {
+    // Server rendering has no async rerenders. Retain the lifecycle state between probes.
+    let pending: unknown = null;
+    const setPending = (next: unknown) => {
+      pending = next;
+    };
+    vi.mocked(useState).mockImplementation(() => [pending, setPending]);
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { setTimeout, clearTimeout });
+    try {
+      vi.mocked(saveProjectState).mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+      const actions = setup();
+      let releaseRefresh!: () => void;
+      actions.refreshRecentProjects.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          releaseRefresh = resolve;
+        })
+      );
+      const switching = actions.createNewProject();
+      expect(actions.render().autosavePaused).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(actions.refreshRecentProjects).toHaveBeenCalledOnce();
+      const [incoming, assets] = actions.resetProjectState.mock.calls[0]!;
+      const edited = { ...incoming, global: { ...incoming.global, tempo: 147 } };
+      const refreshing = actions.render({ project: edited, assets });
+      expect(refreshing.switching).toBe(true);
+      await actions.cloneProject("Duplicate");
+      expect(saveRecentProjectSnapshot).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(saveProjectState).toHaveBeenCalledTimes(2);
+      expect(saveProjectState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: incoming.id, global: edited.global }),
+        assets
+      );
+      releaseRefresh();
+      await switching;
+      expect(actions.render().switching).toBe(false);
+    } finally {
+      vi.mocked(useState).mockReset();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("pauses autosave while cloning", async () => {
