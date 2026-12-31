@@ -104,6 +104,24 @@ test("patch workspace can retry a failed recents refresh without cloning again",
       await page.getByRole("button", { name: "Open Patch Workspace" }).click();
       await expect(page.getByRole("button", { name: "Back to Composer" })).toBeVisible();
       const projects = page.getByRole("button", { name: "Projects", exact: true });
+      // A Space press outside Projects starts a held preview. Its release must reach
+      // the window preview handler even after focus moves to the closed trigger.
+      await page.getByRole("button", { name: "Back to Composer" }).focus();
+      await page.keyboard.down("Space");
+      await page.keyboard.press("Shift+Tab");
+      await expect(projects).toBeFocused();
+      await page.evaluate(() => {
+        window.addEventListener(
+          "keyup",
+          (event) => {
+            if (event.code === "Space" && event.defaultPrevented) document.body.dataset.previewReleased = "true";
+          },
+          { once: true }
+        );
+      });
+      await page.keyboard.up("Space");
+      await expect(page.locator("body")).toHaveAttribute("data-preview-released", "true");
+      await expect(projects).toHaveAttribute("aria-expanded", "false");
       await projects.press("Space");
       await page.getByRole("button", { name: "Clone", exact: true }).press("Enter");
       const prompt = page.getByRole("dialog", { name: "Clone project" });

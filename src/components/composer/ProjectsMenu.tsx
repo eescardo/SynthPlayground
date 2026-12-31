@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { RefObject, useCallback, useState } from "react";
+import { RefObject, useCallback, useRef, useState } from "react";
 import { ProjectsPopover } from "@/components/composer/ProjectsPopover";
 import { useDismissiblePopover } from "@/hooks/useDismissiblePopover";
 import { RecentProjectSnapshot } from "@/lib/persistence";
@@ -34,6 +34,7 @@ interface ProjectsMenuProps extends ProjectMenuModel {
 
 export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", className, ...menu }: ProjectsMenuProps) {
   const [open, setOpen] = useState(false);
+  const spaceTarget = useRef<EventTarget | null>(null);
   const dismiss = useCallback(() => setOpen(false), []);
   useDismissiblePopover({
     active: open,
@@ -47,6 +48,7 @@ export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", clas
       onKeyDown={(event) => {
         // Keep native button activation and text editing out of the global editor shortcuts.
         if (!open && event.key !== "Enter" && event.key !== " ") return;
+        if (event.key === " " && !event.repeat) spaceTarget.current = event.target;
         event.stopPropagation();
         if (event.key === "Escape" && open && !event.nativeEvent.isComposing) {
           event.preventDefault();
@@ -55,8 +57,13 @@ export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", clas
         }
       }}
       onKeyUp={(event) => {
-        // Preserve native Space activation. Other releases still reach the owner of the held key.
-        if (event.key === " ") event.stopPropagation();
+        // Space held before tabbing here still belongs to the patch preview.
+        if (event.key !== " ") return;
+        if (spaceTarget.current === event.target) event.stopPropagation();
+        spaceTarget.current = null;
+      }}
+      onBlur={() => {
+        spaceTarget.current = null;
       }}
       onCopy={(event) => open && event.stopPropagation()}
       onCut={(event) => open && event.stopPropagation()}
