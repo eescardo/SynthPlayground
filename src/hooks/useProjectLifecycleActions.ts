@@ -1,4 +1,4 @@
-import { Dispatch, MutableRefObject, SetStateAction, useCallback, useRef, useState } from "react";
+import { Dispatch, MutableRefObject, SetStateAction, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { toAudioProject } from "@/audio/audioProject";
 import { AudioEngine } from "@/audio/engine";
 import {
@@ -64,16 +64,16 @@ export const useProjectLifecycleActions = ({
   clearTransientComposerUi
 }: UseProjectLifecycleActionsArgs) => {
   // The ref also covers a second command arriving before React renders the disabled controls.
-  const switchInFlight = useRef(false);
-  const [pending, setPending] = useState<"switch" | "refresh" | null>(null);
-  const runExclusive = useCallback(async (operation: () => Promise<void>, kind: "switch" | "refresh" = "switch") => {
-    if (switchInFlight.current) return;
-    switchInFlight.current = true;
-    setPending(kind);
+  const commandInFlight = useRef(false);
+  const [pending, setPending] = useState<"switch" | "busy" | null>(null);
+  const runExclusive = useCallback(async (operation: () => Promise<void>) => {
+    if (commandInFlight.current) return;
+    commandInFlight.current = true;
+    setPending("busy");
     try {
       await operation();
     } finally {
-      switchInFlight.current = false;
+      commandInFlight.current = false;
       setPending(null);
     }
   }, []);
@@ -124,6 +124,7 @@ export const useProjectLifecycleActions = ({
       nextAssets: ProjectAssetLibrary = createEmptyProjectAssetLibrary(),
       removeRecentId?: string
     ) => {
+      setPending("switch");
       playback.stopPlayback();
       const previous = { project: createProjectSnapshot(project), assets: projectAssets };
       await saveRecentProjectSnapshot(previous.project, previous.assets);
@@ -132,7 +133,7 @@ export const useProjectLifecycleActions = ({
       await saveProjectState(activeProject, nextAssets);
       activateProjectSnapshot(activeProject, nextAssets);
       // Edits now belong to the incoming project. Only project commands still need the lock.
-      setPending("refresh");
+      setPending("busy");
       await refreshRecents(activeProject.id, previous);
     },
     [activateProjectSnapshot, playback, project, projectAssets, refreshRecents]
@@ -174,7 +175,7 @@ export const useProjectLifecycleActions = ({
   );
 
   const clearCurrentProject = useCallback(() => {
-    if (switchInFlight.current) return;
+    if (commandInFlight.current) return;
     playback.stopPlayback();
     const nextProject = createClearedProject(project);
 
@@ -217,6 +218,12 @@ export const useProjectLifecycleActions = ({
     [recentProjects, runExclusive, setRuntimeError, switchToProject]
   );
 
+  // The editor stays live while file.text() runs. Switch from the latest committed render.
+  const latestSwitch = useRef(switchToProject);
+  useLayoutEffect(() => {
+    latestSwitch.current = switchToProject;
+  }, [switchToProject]);
+
   const importJson = useCallback(
     (file: File) =>
       runExclusive(async () => {
@@ -227,7 +234,7 @@ export const useProjectLifecycleActions = ({
           const importedProject = prepareImportedProject(migratedState.project);
 
           setRuntimeError(null);
-          await switchToProject(importedProject, migratedState.assets);
+          await latestSwitch.current(importedProject, migratedState.assets);
         } catch (error) {
           const cause = toError(error);
           const message = cause.message || "Unknown error.";
@@ -243,13 +250,13 @@ export const useProjectLifecycleActions = ({
           );
         }
       }),
-    [runExclusive, setRuntimeError, switchToProject]
+    [runExclusive, setRuntimeError]
   );
 
   return {
     switching: pending !== null,
     autosavePaused: pending === "switch",
-    retryRecentProjects: refreshFailed ? () => runExclusive(() => refreshRecents(project.id), "refresh") : undefined,
+    retryRecentProjects: refreshFailed ? () => runExclusive(() => refreshRecents(project.id)) : undefined,
     clearCurrentProject,
     cloneProject,
     createNewProject,

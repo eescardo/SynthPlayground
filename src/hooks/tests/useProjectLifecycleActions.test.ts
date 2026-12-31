@@ -5,6 +5,7 @@ import { useProjectAutosave } from "@/hooks/app/useAppBootstrap";
 import { useProjectLifecycleActions } from "@/hooks/useProjectLifecycleActions";
 import { createDefaultProject } from "@/lib/patch/presets";
 import { saveProjectState, saveRecentProjectSnapshot, type RecentProjectSnapshot } from "@/lib/persistence";
+import { exportProjectToJson } from "@/lib/projectSerde";
 import type { ProjectAssetLibrary } from "@/types/assets";
 
 vi.mock("react", async (importOriginal) => {
@@ -19,7 +20,8 @@ vi.mock("@/lib/persistence", () => ({
 
 function setup(
   refreshFailed = false,
-  start?: (actions: ReturnType<typeof useProjectLifecycleActions>, refresh: ReturnType<typeof vi.fn>) => void
+  start?: (actions: ReturnType<typeof useProjectLifecycleActions>, refresh: ReturnType<typeof vi.fn>) => void,
+  editWhilePending?: (source: RecentProjectSnapshot) => RecentProjectSnapshot
 ) {
   const project = createDefaultProject();
   project.global.tempo = 139;
@@ -48,6 +50,7 @@ function setup(
   function Probe({ edit }: { edit?: RecentProjectSnapshot }) {
     // Start once during render so the server probe observes pending state on the resulting rerender.
     const firstRender = !actions;
+    if (!firstRender && editWhilePending) edit = editWhilePending({ project, assets: projectAssets });
     const active = edit ? { ...options, project: edit.project, projectAssets: edit.assets } : options;
     actions = useProjectLifecycleActions(active);
     useProjectAutosave(active.project, active.projectAssets, !!edit && !actions.autosavePaused);
@@ -117,6 +120,55 @@ describe("clone project", () => {
     await retry;
     await actions.cloneProject("Variation");
     expect(saveProjectState).toHaveBeenCalledOnce();
+  });
+
+  it("autosaves edits during a slow file read and switches from the latest composition and samples", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { setTimeout, clearTimeout });
+    try {
+      const file = new File([], "song.json");
+      let finishRead!: (text: string) => void;
+      vi.spyOn(file, "text").mockReturnValue(
+        new Promise<string>((resolve) => {
+          finishRead = resolve;
+        })
+      );
+      vi.mocked(saveProjectState).mockResolvedValueOnce(undefined);
+      let importing!: Promise<void>;
+      const actions = setup(
+        false,
+        (initial) => {
+          importing = initial.importJson(file);
+        },
+        ({ project }) => ({
+          project: { ...project, global: { ...project.global, tempo: 154 } },
+          assets: { samplePlayerById: {} }
+        })
+      );
+
+      expect(actions.switching).toBe(true);
+      await actions.cloneProject("Duplicate");
+      expect(saveRecentProjectSnapshot).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      const latest = expect.objectContaining({
+        id: actions.project.id,
+        global: { ...actions.project.global, tempo: 154 }
+      });
+      const assets = { samplePlayerById: {} };
+      expect(saveProjectState).toHaveBeenCalledWith(latest, assets);
+
+      finishRead(exportProjectToJson({ ...actions.project, name: "Imported" }));
+      await importing;
+      expect(saveRecentProjectSnapshot).toHaveBeenCalledWith(latest, assets);
+      expect(saveProjectState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: "Imported" }),
+        expect.anything()
+      );
+      expect(saveProjectState).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("autosaves edits to a new project while its Recents refresh still excludes project commands", async () => {
