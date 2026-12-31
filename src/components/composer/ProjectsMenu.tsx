@@ -1,8 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
-import { CloneProjectDialog } from "@/components/composer/CloneProjectDialog";
+import { RefObject, useCallback, useState } from "react";
 import { ProjectsPopover } from "@/components/composer/ProjectsPopover";
 import { useDismissiblePopover } from "@/hooks/useDismissiblePopover";
 import { RecentProjectSnapshot } from "@/lib/persistence";
@@ -12,7 +11,10 @@ export interface ProjectMenuModel {
   projectName: string;
   cloneDisabled: boolean;
   switching: boolean;
-  onCloneProject: (name: string) => Promise<void>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  cloneOpen: boolean;
+  onOpenMenu: () => void;
+  onRequestClone: () => void;
   onRetryRecentProjects?: () => Promise<void>;
   importInputRef: RefObject<HTMLInputElement | null>;
   recentProjects: RecentProjectSnapshot[];
@@ -31,24 +33,10 @@ interface ProjectsMenuProps extends ProjectMenuModel {
 }
 
 export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", className, ...menu }: ProjectsMenuProps) {
-  const [panel, setPanel] = useState<"actions" | "clone" | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
-  const open = panel !== null;
-  const dismiss = useCallback(() => setPanel(null), []);
-  const close = () => {
-    restoreFocus.current = true;
-    dismiss();
-  };
-  useLayoutEffect(() => {
-    if (!open && restoreFocus.current) {
-      restoreFocus.current = false;
-      trigger.current?.focus();
-    }
-  }, [open]);
-
+  const [open, setOpen] = useState(false);
+  const dismiss = useCallback(() => setOpen(false), []);
   useDismissiblePopover({
-    active: panel === "actions",
+    active: open,
     popoverSelector: ".projects-popover, .projects-menu",
     onDismiss: dismiss
   });
@@ -62,11 +50,13 @@ export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", clas
         event.stopPropagation();
         if (event.key === "Escape" && open && !event.nativeEvent.isComposing) {
           event.preventDefault();
-          if (!menu.switching) close();
+          dismiss();
+          menu.triggerRef.current?.focus();
         }
       }}
       onKeyUp={(event) => {
-        if (open || event.key === "Enter" || event.key === " ") event.stopPropagation();
+        // Preserve native Space activation. Other releases still reach the owner of the held key.
+        if (event.key === " ") event.stopPropagation();
       }}
       onCopy={(event) => open && event.stopPropagation()}
       onCut={(event) => open && event.stopPropagation()}
@@ -75,13 +65,16 @@ export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", clas
       <button
         type="button"
         className={iconOnly ? "projects-menu-trigger projects-menu-trigger-icon" : "projects-menu-trigger"}
-        aria-expanded={open}
+        aria-expanded={open || menu.cloneOpen}
         aria-haspopup="dialog"
         aria-label={triggerLabel}
         title={triggerLabel}
-        ref={trigger}
+        ref={menu.triggerRef}
         disabled={menu.switching}
-        onClick={() => setPanel(open ? null : "actions")}
+        onClick={() => {
+          if (!open) menu.onOpenMenu();
+          setOpen(!open);
+        }}
       >
         {iconOnly ? (
           <Image
@@ -97,8 +90,7 @@ export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", clas
           "Projects"
         )}
       </button>
-      {panel === "actions" && <ProjectsPopover {...menu} onRequestClone={() => setPanel("clone")} onClose={dismiss} />}
-      {panel === "clone" && <CloneProjectDialog {...menu} onClose={close} />}
+      {open && <ProjectsPopover {...menu} onClose={dismiss} />}
     </div>
   );
 }

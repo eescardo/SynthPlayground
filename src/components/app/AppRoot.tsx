@@ -10,9 +10,9 @@ import {
   createComposerControllerProps,
   createComposerTimelineActions,
   createPatchWorkspaceControllerProps,
-  createProjectMenuProps,
   createTrackCanvasActionGroups
 } from "@/components/app/appRootViewModels";
+import { useProjectMenu } from "@/components/composer/useProjectMenu";
 import { downloadJsonFile } from "@/lib/browserDownloads";
 import { getProjectTimelineEndBeat, getTrackPreviewStateAtBeat } from "@/lib/macroAutomation";
 import {
@@ -143,7 +143,6 @@ function AppRootState({ children }: { children: ReactNode }) {
   const audioEngineRef = useRef<AudioEngine | null>(null);
   const recordingStopSessionRef = useRef<(finalBeat?: number) => void>(() => {});
   const recordingHandleBeatRef = useRef<(beat: number) => void>(() => {});
-  const importInputRef = useRef<HTMLInputElement | null>(null);
   const keepSelectionPopoverCollapsedRef = useRef(false);
   const audioProject = useMemo(() => toAudioProject(project), [project]);
   const renderProject = useMemo(
@@ -788,18 +787,18 @@ function AppRootState({ children }: { children: ReactNode }) {
     setRuntimeError
   });
 
-  if (!ready || !selectedTrack || !selectedPatch) {
-    return <main className="loading">Loading...</main>;
-  }
-
-  const projectMenuProps = createProjectMenuProps({
+  const { projectMenuProps, cloneDialog } = useProjectMenu({
     ...projectLifecycle,
     projectName: project.name,
     cloneDisabled: recording.recordingActive,
-    importInputRef,
+    releaseHeldNotes: () => {
+      hardwareNavigation.releaseHeldNotes();
+      recording.releaseRecordedNotes();
+    },
     recentProjects,
     exportJson
   });
+  if (!ready || !selectedTrack || !selectedPatch) return <main className="loading">Loading...</main>;
   const trackCanvasActionGroups = createTrackCanvasActionGroups({
     selectedTrack: {
       instrumentPatchId: selectedTrack.instrumentPatchId,
@@ -965,7 +964,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     <AppRootContext.Provider value={contextValue}>
       <main className="app">
         {children}
-
+        {cloneDialog}
         <AppRootOverlays
           wasmReady={wasmReady}
           browserCompatibilityIssue={browserCompatibilityIssue}

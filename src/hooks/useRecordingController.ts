@@ -518,6 +518,11 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
     [audioEngineRef, playheadBeat, project.global.gridBeats, updateNote]
   );
 
+  const releaseRecordedNotes = useCallback(() => {
+    if (activeRecordKeys.current.size)
+      finishActiveRecordedNotes(audioEngineRef.current?.getPlayheadBeat() ?? playheadBeat);
+  }, [audioEngineRef, finishActiveRecordedNotes, playheadBeat]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!composerActive) return;
@@ -540,25 +545,19 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
       stopRecordedInput(event.key);
     };
 
-    const onBlur = () => {
-      finishActiveRecordedNotes(audioEngineRef.current?.getPlayheadBeat() ?? playheadBeat);
-    };
-
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
+    window.addEventListener("blur", releaseRecordedNotes);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("blur", releaseRecordedNotes);
     };
   }, [
-    audioEngineRef,
-    finishActiveRecordedNotes,
+    releaseRecordedNotes,
     composerActive,
     pitchPickerOpen,
-    playheadBeat,
     previewPitchPickerOpen,
     recordPhase,
     startRecordedNote,
@@ -615,6 +614,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
     startRecordMode,
     stopRecordSession,
     handlePlayheadBeat,
+    releaseRecordedNotes,
     startRecordedNote,
     stopRecordedInput
   };

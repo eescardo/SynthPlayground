@@ -6,12 +6,14 @@ import { createAvailableProjectName } from "@/lib/projectManagement";
 
 interface CloneProjectDialogProps extends Pick<
   ProjectMenuModel,
-  "projectName" | "recentProjects" | "cloneDisabled" | "switching" | "onCloneProject"
+  "projectName" | "recentProjects" | "cloneDisabled" | "switching" | "triggerRef"
 > {
+  onCloneProject: (name: string) => Promise<void>;
   onClose: () => void;
 }
 
 export function CloneProjectDialog({
+  triggerRef,
   projectName,
   recentProjects,
   cloneDisabled,
@@ -30,9 +32,9 @@ export function CloneProjectDialog({
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current!;
-    const anchor = dialog.parentElement!;
     const position = () => {
-      const rect = anchor.getBoundingClientRect();
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
       dialog.style.left = `${Math.max(0, Math.min(rect.left, window.innerWidth - dialog.offsetWidth))}px`;
       dialog.style.top = `calc(${rect.bottom}px + 0.45rem)`;
     };
@@ -44,6 +46,7 @@ export function CloneProjectDialog({
     // When all form controls are disabled, keyboard events can target the document itself.
     const blockOutside = (event: Event) => {
       if (event.target instanceof Node && dialog.contains(event.target)) return;
+      if (event instanceof KeyboardEvent && event.key === "Escape") event.preventDefault();
       event.stopImmediatePropagation();
     };
     const events = ["keydown", "keyup", "copy", "cut", "paste"];
@@ -53,7 +56,7 @@ export function CloneProjectDialog({
       for (const type of events) window.removeEventListener(type, blockOutside, true);
       dialog.close();
     };
-  }, []);
+  }, [triggerRef]);
 
   const disabled = switching || cloneDisabled || !name.trim();
   return (
@@ -62,6 +65,24 @@ export function CloneProjectDialog({
       className="projects-popover projects-clone"
       aria-label="Clone project"
       aria-busy={switching}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          if (!switching) onClose();
+        }
+      }}
+      onKeyUp={(event) => event.stopPropagation()}
+      onCopy={(event) => event.stopPropagation()}
+      onCut={(event) => event.stopPropagation()}
+      onPaste={(event) => event.stopPropagation()}
+      onClose={(event) => {
+        // Some platform close requests cannot be canceled. Preserve the lock during the save.
+        const dialog = event.currentTarget;
+        if (dialog.open || !dialog.isConnected) return;
+        if (switching) dialog.showModal();
+        else onClose();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         if (!switching) onClose();

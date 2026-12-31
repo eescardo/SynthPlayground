@@ -10,7 +10,6 @@ import type { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceStat
 import type { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
 import type { usePlaybackController } from "@/hooks/usePlaybackController";
 import type { useRecordingController } from "@/hooks/useRecordingController";
-import type { RecentProjectSnapshot } from "@/lib/persistence";
 import { isPatchRemovable } from "@/lib/patch/source";
 import type { ProjectAssetLibrary } from "@/types/assets";
 import type { Project } from "@/types/music";
@@ -20,57 +19,6 @@ type PatchWorkspaceState = ReturnType<typeof usePatchWorkspaceState>;
 type RecordingState = ReturnType<typeof useRecordingController>;
 type PlaybackState = ReturnType<typeof usePlaybackController>;
 type HardwareNavigationState = ReturnType<typeof useHardwareNavigation>;
-
-interface UseProjectMenuPropsOptions {
-  importInputRef: RefObject<HTMLInputElement | null>;
-  recentProjects: RecentProjectSnapshot[];
-  projectName: string;
-  cloneDisabled: boolean;
-  switching: boolean;
-  retryRecentProjects?: () => Promise<void>;
-  cloneProject: (name: string) => Promise<void>;
-  createNewProject: () => Promise<void>;
-  exportJson: () => void;
-  openRecentProject: (projectId: string) => Promise<void>;
-  resetToDefaultProject: () => Promise<void>;
-  importJson: (file: File) => Promise<void>;
-}
-
-export function createProjectMenuProps(options: UseProjectMenuPropsOptions): ProjectMenuModel {
-  const {
-    createNewProject,
-    exportJson,
-    importInputRef,
-    importJson,
-    openRecentProject,
-    recentProjects,
-    resetToDefaultProject
-  } = options;
-
-  return {
-    importInputRef,
-    recentProjects,
-    projectName: options.projectName,
-    cloneDisabled: options.cloneDisabled,
-    switching: options.switching,
-    onRetryRecentProjects: options.retryRecentProjects,
-    onCloneProject: options.cloneProject,
-    onNewProject: () => {
-      void createNewProject();
-    },
-    onExportJson: exportJson,
-    onImportJson: () => importInputRef.current?.click(),
-    onOpenRecentProject: (projectId: string) => {
-      void openRecentProject(projectId);
-    },
-    onResetToDefaultProject: () => {
-      void resetToDefaultProject();
-    },
-    onImportFile: (file: File) => {
-      void importJson(file);
-    }
-  };
-}
 
 interface ComposerProjectState {
   project: Project;

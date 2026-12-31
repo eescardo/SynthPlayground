@@ -3,7 +3,6 @@
 import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
 
 interface ProjectsPopoverProps extends ProjectMenuModel {
-  onRequestClone: () => void;
   onClose: () => void;
 }
 
@@ -44,7 +43,7 @@ export function ProjectsPopover({
         type="button"
         disabled={cloneDisabled}
         title={cloneDisabled ? "Stop recording before cloning" : undefined}
-        onClick={onRequestClone}
+        onClick={() => runAction(onRequestClone)}
       >
         Clone
       </button>

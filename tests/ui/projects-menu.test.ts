@@ -2,7 +2,11 @@ import { expect } from "@playwright/test";
 import { afterEach, test } from "vitest";
 import { withRecentsWriteBlocked } from "../../scripts/ui-capture/projectSwitch";
 import { createDefaultProject } from "../../src/lib/patch/presets";
-import { createComposerTestHarness, readActiveProject } from "./helpers/composerTestHarness";
+import {
+  createComposerTestHarness,
+  createEmptyComposerProject,
+  readActiveProject
+} from "./helpers/composerTestHarness";
 
 const { cleanup, withSeededComposerPage } = createComposerTestHarness(3603);
 afterEach(cleanup);
@@ -165,6 +169,77 @@ test("a clone starts at patch defaults and keeps preview macros separate across 
       await expect(slider).toHaveValue("0");
       await openProject("Sketch (Copy)");
       await expect(slider).toHaveValue("1");
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+test("opening Projects finishes held placement before it can erase later notes", async () => {
+  const project = createEmptyComposerProject();
+  project.global.tempo = 60;
+  project.tracks[0].notes = [{ id: "later", pitchStr: "D4", startBeat: 1, durationBeats: 0.25, velocity: 0.8 }];
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      const notes = async () => (await readActiveProject(page)).tracks[0].notes;
+      await page.locator('[data-track-control="playhead-tabstop"]').focus();
+      await page.keyboard.down("z");
+      await projects.click();
+      await expect.poll(async () => (await notes()).length).toBe(2);
+      const before = await notes();
+      await page.keyboard.up("z");
+      await page.getByRole("button", { name: "Clone", exact: true }).click();
+      const prompt = page.getByRole("dialog", { name: "Clone project" });
+      await withRecentsWriteBlocked(page, async () => {
+        await prompt.getByRole("textbox").press("Enter");
+        await expect(prompt).toHaveAttribute("aria-busy", "true");
+        // A leaked placement would extend beyond the second note at this tempo.
+        await page.waitForTimeout(1400);
+      });
+      await expect(prompt).toBeHidden();
+      await page.waitForTimeout(500);
+      expect(await notes()).toEqual(before);
+      expect((await notes()).some((note) => note.id === "later")).toBe(true);
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+test("browser Back changes workspaces without dropping the clone lock", async () => {
+  const project = createDefaultProject();
+  project.name = "Source";
+  project.global.tempo = 131;
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      await page.getByRole("button", { name: "Open Patch Workspace" }).click();
+      await expect(page).toHaveURL(/\/patch-workspace$/);
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      await projects.click();
+      await page.getByRole("button", { name: "Clone", exact: true }).click();
+      const prompt = page.getByRole("dialog", { name: "Clone project" });
+      await withRecentsWriteBlocked(page, async () => {
+        await prompt.getByRole("textbox").press("Enter");
+        await expect(prompt).toHaveAttribute("aria-busy", "true");
+        await page.goBack();
+        const tempo = page.locator(".transport-right input[type=number]");
+        await expect(tempo).toBeVisible();
+        await expect(prompt).toHaveAttribute("aria-busy", "true");
+        const box = (await tempo.boundingBox())!;
+        await page.mouse.click(box.x + 4, box.y + 4);
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("Space");
+        await page.keyboard.press("Escape");
+        await expect(prompt).toBeVisible();
+        expect(await prompt.evaluate((element) => element.matches(":modal"))).toBe(true);
+        await expect(tempo).toHaveValue("131");
+        await expect(page.locator('[aria-label="Composer mode"]')).toHaveText("Editing");
+      });
+      await expect(prompt).toBeHidden();
+      await expect(projects).toBeFocused();
+      await expect(page.locator(".transport-project-name")).toHaveText("Source (Copy)");
+      await expect(page.getByRole("spinbutton", { name: "Tempo" })).toBeEnabled();
     },
     { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
   );
