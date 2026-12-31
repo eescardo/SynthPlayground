@@ -6,8 +6,11 @@ import { loadRecentProjectSnapshots, RecentProjectSnapshot, removeRecentProjectS
 export function useProjectRecents(): {
   recentProjects: RecentProjectSnapshot[];
   setRecentProjects: Dispatch<SetStateAction<RecentProjectSnapshot[]>>;
+  refreshFailed: boolean;
+  setRefreshFailed: (failed: boolean) => void;
   refreshRecentProjects: (activeProjectId?: string) => Promise<void>;
 } {
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [recentProjects, setRecentProjects] = useState<RecentProjectSnapshot[]>([]);
 
   const refreshRecentProjects = useCallback(async (activeProjectId?: string) => {
@@ -25,6 +28,8 @@ export function useProjectRecents(): {
   return {
     recentProjects,
     setRecentProjects,
+    refreshFailed,
+    setRefreshFailed,
     refreshRecentProjects
   };
 }

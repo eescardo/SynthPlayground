@@ -1,4 +1,5 @@
 import { expect, Page } from "@playwright/test";
+import { withRecentsWriteBlocked } from "../ui-capture/projectSwitch";
 import {
   PATCH_WORKSPACE_CAPTURE_ROOT_SELECTOR,
   createMicrotonalCaptureProject,
@@ -99,6 +100,29 @@ export const SCREENSHOT_SCENARIO_DEFINITIONS: Record<ScreenshotScenario, Screens
           page,
           kind === "volume" ? outputPath : outputPath.replace(/\.png$/, "-pan-after-scroll.png")
         );
+      }
+    }
+  },
+  [SCREENSHOT_SCENARIO.PROJECTS_MENU]: {
+    name: SCREENSHOT_SCENARIO.PROJECTS_MENU,
+    description: "Projects menu and the clone prompt when available",
+    capture: async (page, outputPath) => {
+      await openApp(page);
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      const menu = page.locator(".projects-popover");
+      await expect(menu).toBeVisible();
+      await savePageScreenshot(page, outputPath);
+      const clone = menu.getByRole("button", { name: "Clone", exact: true });
+      if (await clone.isVisible()) {
+        await clone.click();
+        await expect(menu.getByRole("textbox")).toBeFocused();
+        await savePageScreenshot(page, outputPath.replace(/\.png$/, "-clone.png"));
+        await withRecentsWriteBlocked(page, async () => {
+          await menu.getByRole("button", { name: "Clone", exact: true }).click();
+          await expect(menu).toHaveAttribute("aria-busy", "true");
+          await savePageScreenshot(page, outputPath.replace(/\.png$/, "-cloning.png"));
+        });
+        await expect(menu).toBeHidden();
       }
     }
   },

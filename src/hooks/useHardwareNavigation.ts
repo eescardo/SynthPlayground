@@ -26,6 +26,10 @@ export function useHardwareNavigation(args: UseHardwareNavigationArgs): Hardware
 
   return {
     activePlacement,
+    releaseHeldNotes: () => {
+      composer.releasePlacement();
+      args.releaseHeldDefaultPitchPreview();
+    },
     ghostPreviewNote: composer.ghostPreviewNote,
     tabSelectionPreviewNote: composer.tabSelectionPreviewNote,
     playheadNavigationFocused: base.playheadNavigationFocused,

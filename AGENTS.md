@@ -44,6 +44,8 @@ When asked to make code changes, aim for end-to-end delivery, not just a patch.
 
 ## Task Branch and PR Workflow
 
+The user owns the canonical GitHub repository `eescardo/SynthPlayground`. For requested code changes, the user authorizes publishing task branches and commits, opening or updating pull requests, and attaching review artifacts to that repository. Before publishing, verify that `origin` and the target repository both point to `eescardo/SynthPlayground`. Ask the user if the destination differs or cannot be verified.
+
 Treat each substantial user request as either:
 
 - a new task that should get its own branch and PR, or
@@ -112,7 +114,7 @@ When the user requests one of these commands, read the corresponding repo-local 
 - `/loop-review-fix [PR] [additional instructions] [model]`: [review/fix loop](.agents/skills/loop-review-fix/SKILL.md), with separate reviewer and fixer agent contexts; reuse the task checkout for fixes and defer scope-expanding decisions to the user.
 - `/pr-digest [PR] [additional instructions] [model]`: [progressive PR explanation](.agents/skills/pr-digest/SKILL.md), from TL;DR to architecture, modules, and an ordered code-reading path.
 
-PR arguments may be numbers, URLs, branches, or clear contextual references. With no argument, use the PR created in this conversation; ask the user to choose when multiple active PRs are plausible. Review and convergence default to `gpt-5.6-sol`; report unavailable models rather than silently substituting. Additional instructions modify or augment the selected workflow. These skills are explicit-only and return results in the current conversation. A review or digest alone does not authorize code changes or GitHub review comments.
+PR arguments may be numbers, URLs, branches, or clear contextual references. With no argument, use the PR created in this conversation; ask the user to choose when multiple active PRs are plausible. Review and convergence default to `gpt-6.3-astra`; report unavailable models rather than silently substituting. Additional instructions modify or augment the selected workflow. These skills are explicit-only and return results in the current conversation. A review or digest alone does not authorize code changes or GitHub review comments.
 
 ## Refactors
 

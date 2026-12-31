@@ -4,6 +4,7 @@ import {
   isAudiblePatchOp,
   MAX_PATCH_WORKSPACE_TABS,
   parseTabMacroValues,
+  tabMacroSessionKey,
   pruneTabMacroValues,
   resetWorkspaceTabForPatch,
   resolveRemovedPatchFallbackId,
@@ -22,6 +23,16 @@ describe("patchWorkspaceStateUtils", () => {
     const tabs = Array.from({ length: MAX_PATCH_WORKSPACE_TABS }, (_, index) => ({ name: `Tab ${index + 1}` }));
     expect(createNextTabName(tabs)).toBe("Tab 17");
     expect(createNextTabName([...tabs, { name: "Tab 17" }, { name: "Tab 19" }])).toBe("Tab 18");
+  });
+
+  it("keeps preview values independent when a clone retains the original tab and macro IDs", () => {
+    const storage = new Map<string, string>();
+    const load = (id: string) => parseTabMacroValues(storage.get(tabMacroSessionKey(id)) ?? null);
+    storage.set(tabMacroSessionKey("original"), JSON.stringify({ tab: { cutoff: 0.2 } }));
+    expect(load("copy")).toEqual({});
+    storage.set(tabMacroSessionKey("copy"), JSON.stringify({ tab: { cutoff: 0.8 } }));
+    expect(load("original").tab.cutoff).toBe(0.2);
+    expect(load("copy").tab.cutoff).toBe(0.8);
   });
 
   it("parses and clamps session macro values while ignoring invalid entries", () => {

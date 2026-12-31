@@ -48,6 +48,7 @@ interface UseComposerHardwareNavigationArgs extends UseHardwareNavigationArgs {
 }
 
 interface ComposerHardwareNavigationResult {
+  releasePlacement: () => void;
   ghostPreviewNote: GhostPreviewNote | null;
   tabSelectionPreviewNote: { trackId: string; noteId: string } | null;
 }
@@ -253,6 +254,16 @@ export function useComposerHardwareNavigation({
     }
   }, [base, contentSelection, isComposerView, selectionKind]);
 
+  const releasePlacement = useCallback(() => {
+    if (!activePlacement) return;
+    if (placementRafRef.current !== null) {
+      cancelAnimationFrame(placementRafRef.current);
+      placementRafRef.current = null;
+    }
+    releasePlacementPreview(activePlacement.trackId, activePlacement.noteId, activePlacement.durationBeats);
+    setActivePlacement(null);
+  }, [activePlacement, releasePlacementPreview, setActivePlacement]);
+
   // Grow the actively placed note while its placement key is held.
   useEffect(() => {
     if (!activePlacement) {
@@ -266,8 +277,7 @@ export function useComposerHardwareNavigation({
     if (mode !== "editing") {
       // Retain the placed note, but release its sound and ownership without
       // seeking the playhead in the newly entered mode.
-      releasePlacementPreview(activePlacement.trackId, activePlacement.noteId, activePlacement.durationBeats);
-      setActivePlacement(null);
+      releasePlacement();
       return;
     }
 
@@ -301,15 +311,7 @@ export function useComposerHardwareNavigation({
         placementRafRef.current = null;
       }
     };
-  }, [
-    activePlacement,
-    mode,
-    projectGridBeats,
-    projectTempo,
-    releasePlacementPreview,
-    setActivePlacement,
-    setPlacedNote
-  ]);
+  }, [activePlacement, mode, projectGridBeats, projectTempo, releasePlacement, setActivePlacement, setPlacedNote]);
 
   const { ghostPreviewNote, tabSelectionPreviewNote, clearGhostPreview } = useComposerNavigationPreviews({
     selectedTrack,
@@ -356,7 +358,7 @@ export function useComposerHardwareNavigation({
   useEffect(() => {
     const finishPlacement = () => {
       if (activePlacement) {
-        releasePlacementPreview(activePlacement.trackId, activePlacement.noteId, activePlacement.durationBeats);
+        releasePlacement();
         if (interaction.getMode() === "editing") {
           setPlayheadBeatFromUser(
             snapToGrid(activePlacement.startBeat + activePlacement.durationBeats, projectGridBeats)
@@ -364,7 +366,6 @@ export function useComposerHardwareNavigation({
           base.setPlayheadNavigationFocused(true);
         }
       }
-      setActivePlacement(null);
     };
 
     const startPlacement = (pitchStr: string, triggerKey: string, tracksDefaultPitch: boolean) => {
@@ -906,7 +907,7 @@ export function useComposerHardwareNavigation({
     playheadBeat,
     projectGridBeats,
     recordPhase,
-    releasePlacementPreview,
+    releasePlacement,
     requestTimelineActionsPopover,
     selectionActionPopoverCollapsed,
     selectionKind,
@@ -924,6 +925,7 @@ export function useComposerHardwareNavigation({
   ]);
 
   return {
+    releasePlacement,
     ghostPreviewNote,
     tabSelectionPreviewNote
   };

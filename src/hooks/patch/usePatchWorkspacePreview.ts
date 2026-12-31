@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toAudioProject } from "@/audio/audioProject";
 import { AudioEngine } from "@/audio/engine";
 import { resolvePatchWorkspaceMacroValues } from "@/hooks/patch/usePatchWorkspaceMacroValues";
+import { createId } from "@/lib/ids";
 import { DEFAULT_NOTE_PITCH } from "@/lib/noteDefaults";
 import { pitchToVoct } from "@/lib/pitch";
 import { createSproutError, SproutErrorSetter, toError } from "@/lib/sproutErrors";
@@ -100,7 +101,7 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
   const [previewCaptureByProbeId, setPreviewCaptureByProbeId] = useState<Record<string, PreviewProbeCapture>>({});
   const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
   const latestPreviewIdRef = useRef<string | null>(null);
-  const heldPreviewRef = useRef<{ trackId: string; previewId: string; forceStopOnRelease: boolean } | null>(null);
+  const heldReleaseRef = useRef<(() => void) | null>(null);
   const captureRequests = useMemo<PreviewProbeRequest[]>(
     () =>
       probes.flatMap((probe) =>
@@ -195,14 +196,14 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
       const previewRenderProject = previewProject
         ? { project: previewProject, runtimeAssets: projectAssets }
         : { project: audioProject, runtimeAssets: projectAssets };
-      const previewId = `preview_${Date.now()}`;
+      const previewId = createId("preview");
       const previewCaptureRequests = [...buildOutputSignalHealthCaptureRequests(patch), ...captureRequests];
       latestPreviewIdRef.current = previewId;
       setActivePreviewId(previewId);
       setPreviewProgress(0);
       setPreviewCaptureByProbeId({});
 
-      engine
+      const started = engine
         .previewNote(
           previewTrack.id,
           pitchToVoct(pitch),
@@ -219,6 +220,7 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
             holdUntilReleased: options?.holdUntilReleased
           }
         )
+        .then(() => true)
         .catch((error) => {
           const previewError = toError(error);
           setRuntimeError(
@@ -231,11 +233,15 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
               details: { phase: "preview_patch", trackId: previewTrack.id, previewId }
             })
           );
+          return false;
         });
-      return {
-        previewId,
-        trackId: previewTrack.id,
-        forceStopOnRelease: Boolean(options?.holdUntilReleased && !hasHostGateConnection(patch))
+      if (!options?.holdUntilReleased) return null;
+      const forceStop = !hasHostGateConnection(patch);
+      // A cold engine may still be starting at keyup. Release on the same engine after PREVIEW is posted.
+      return () => {
+        void started.then((success) => {
+          if (success) engine.releasePreviewNote(previewTrack.id, previewId, { forceStop });
+        });
       };
     },
     [
@@ -269,15 +275,10 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
   );
 
   const releaseHeldPatchPreview = useCallback(() => {
-    const heldPreview = heldPreviewRef.current;
-    if (!heldPreview) {
-      return;
-    }
-    heldPreviewRef.current = null;
-    audioEngineRef.current?.releasePreviewNote(heldPreview.trackId, heldPreview.previewId, {
-      forceStop: heldPreview.forceStopOnRelease
-    });
-  }, [audioEngineRef]);
+    const release = heldReleaseRef.current;
+    heldReleaseRef.current = null;
+    release?.();
+  }, []);
 
   const startHeldPatchPreview = useCallback(
     (pitch = previewPitch, macroValues?: Record<string, number>) => {
@@ -285,8 +286,9 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
         return;
       }
       releaseHeldPatchPreview();
-      heldPreviewRef.current =
-        previewPatchById(selectedPatch.id, pitch, macroValues, selectedPatch, { holdUntilReleased: true }) ?? null;
+      heldReleaseRef.current = previewPatchById(selectedPatch.id, pitch, macroValues, selectedPatch, {
+        holdUntilReleased: true
+      });
     },
     [previewPatchById, previewPitch, releaseHeldPatchPreview, selectedPatch]
   );

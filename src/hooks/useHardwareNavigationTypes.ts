@@ -68,6 +68,7 @@ export interface UseHardwareNavigationArgs {
 }
 
 export interface HardwareNavigationResult {
+  releaseHeldNotes: () => void;
   activePlacement: ActiveKeyboardPlacement | null;
   ghostPreviewNote: GhostPreviewNote | null;
   tabSelectionPreviewNote: { trackId: string; noteId: string } | null;

@@ -10,9 +10,9 @@ import {
   createComposerControllerProps,
   createComposerTimelineActions,
   createPatchWorkspaceControllerProps,
-  createProjectMenuProps,
   createTrackCanvasActionGroups
 } from "@/components/app/appRootViewModels";
+import { useProjectMenu } from "@/components/composer/useProjectMenu";
 import { downloadJsonFile } from "@/lib/browserDownloads";
 import { getProjectTimelineEndBeat, getTrackPreviewStateAtBeat } from "@/lib/macroAutomation";
 import {
@@ -54,7 +54,7 @@ import { useComposerTimelineActionsPopover } from "@/hooks/useComposerTimelineAc
 import { useAppPitchPickerActions, useAppPitchPickerHotkeys } from "@/hooks/app/useAppPitchPicker";
 import { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
 import { useHardwareNavigationPreview } from "@/hooks/useHardwareNavigationPreview";
-import { useAppBootstrap } from "@/hooks/app/useAppBootstrap";
+import { useAppBootstrap, useProjectAutosave } from "@/hooks/app/useAppBootstrap";
 import { useWasmReadiness } from "@/hooks/app/useWasmReadiness";
 import { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
 import { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
@@ -101,7 +101,8 @@ function AppRootState({ children }: { children: ReactNode }) {
   const clearEditorSelectionState = useCallback(() => {
     setEditorSelection(clearEditorSelection());
   }, []);
-  const { recentProjects, setRecentProjects, refreshRecentProjects } = useProjectRecents();
+  const { recentProjects, setRecentProjects, refreshRecentProjects, refreshFailed, setRefreshFailed } =
+    useProjectRecents();
   const {
     clearTransientComposerUi,
     patchRemovalDialog,
@@ -125,7 +126,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     setProjectHistory,
     setRuntimeError,
     setSelectedTrackId
-  } = useAppBootstrap({ setRecentProjects });
+  } = useAppBootstrap({ setRecentProjects, setRefreshFailed });
   const { browserCompatibilityIssue, setBrowserCompatibilityIssue, wasmReady } = useWasmReadiness({
     ready,
     setRuntimeError
@@ -143,7 +144,6 @@ function AppRootState({ children }: { children: ReactNode }) {
   const audioEngineRef = useRef<AudioEngine | null>(null);
   const recordingStopSessionRef = useRef<(finalBeat?: number) => void>(() => {});
   const recordingHandleBeatRef = useRef<(beat: number) => void>(() => {});
-  const importInputRef = useRef<HTMLInputElement | null>(null);
   const keepSelectionPopoverCollapsedRef = useRef(false);
   const audioProject = useMemo(() => toAudioProject(project), [project]);
   const renderProject = useMemo(
@@ -682,20 +682,23 @@ function AppRootState({ children }: { children: ReactNode }) {
 
   const pitchPickerTrack = pitchPicker ? project.tracks.find((track) => track.id === pitchPicker.trackId) : undefined;
   const pitchPickerNote = pitchPickerTrack?.notes.find((note) => note.id === pitchPicker?.noteId);
-  const { clearCurrentProject, createNewProject, importJson, openRecentProject, resetToDefaultProject } =
-    useProjectLifecycleActions({
-      project,
-      projectAssets,
-      recentProjects,
-      audioEngineRef,
-      playback,
-      commitProjectChange,
-      resetProjectState,
-      refreshRecentProjects,
-      setSelectedTrackId,
-      setRuntimeError,
-      clearTransientComposerUi
-    });
+  const { clearCurrentProject, ...projectLifecycle } = useProjectLifecycleActions({
+    project,
+    projectAssets,
+    recentProjects,
+    audioEngineRef,
+    playback,
+    commitProjectChange,
+    resetProjectState,
+    refreshRecentProjects,
+    refreshFailed,
+    setRefreshFailed,
+    setRecentProjects,
+    setSelectedTrackId,
+    setRuntimeError,
+    clearTransientComposerUi
+  });
+  useProjectAutosave(project, projectAssets, ready && !projectLifecycle.autosavePaused);
   const workspaceView = pathname.endsWith("/patch-workspace") ? "patch-workspace" : "composer";
   const selectedPitchPreviewNote = useMemo(
     () => (workspaceView === "composer" ? getSingleSelectedTrackNote(project.tracks, selectedContent) : null),
@@ -787,19 +790,18 @@ function AppRootState({ children }: { children: ReactNode }) {
     setRuntimeError
   });
 
-  if (!ready || !selectedTrack || !selectedPatch) {
-    return <main className="loading">Loading...</main>;
-  }
-
-  const projectMenuProps = createProjectMenuProps({
-    importInputRef,
+  const { projectMenuProps, cloneDialog } = useProjectMenu({
+    ...projectLifecycle,
+    projectName: project.name,
+    cloneDisabled: recording.recordingActive,
+    releaseHeldNotes: () => {
+      hardwareNavigation.releaseHeldNotes();
+      recording.releaseRecordedNotes();
+    },
     recentProjects,
-    createNewProject,
-    exportJson,
-    openRecentProject,
-    resetToDefaultProject,
-    importJson
+    exportJson
   });
+  if (!ready || !selectedTrack || !selectedPatch) return <main className="loading">Loading...</main>;
   const trackCanvasActionGroups = createTrackCanvasActionGroups({
     selectedTrack: {
       instrumentPatchId: selectedTrack.instrumentPatchId,
@@ -871,7 +873,8 @@ function AppRootState({ children }: { children: ReactNode }) {
       deleteSelectedNoteSelection
     }
   });
-  const runtimeErrorDisplayMessage = runtimeError?.severity === "error" ? runtimeError.message : null;
+  const runtimeErrorDisplayMessage =
+    runtimeError?.severity === "error" || runtimeError?.code === "recents_refresh_failed" ? runtimeError.message : null;
 
   const composerControllerProps: ComposerControllerProps = createComposerControllerProps({
     clipboard: writeClipboardPayload,
@@ -964,7 +967,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     <AppRootContext.Provider value={contextValue}>
       <main className="app">
         {children}
-
+        {cloneDialog}
         <AppRootOverlays
           wasmReady={wasmReady}
           browserCompatibilityIssue={browserCompatibilityIssue}

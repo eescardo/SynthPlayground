@@ -260,12 +260,60 @@
   flex-direction: column;
   gap: 0.45rem;
   min-width: 210px;
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
   padding: 0.7rem;
   border-radius: 10px;
   border: 1px solid rgba(125, 220, 173, 0.4);
   background: rgba(8, 22, 17, 0.95);
   box-shadow: 0 16px 30px rgba(0, 0, 0, 0.28);
   z-index: 70;
+}
+
+.projects-popover-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  color: #a4d9c0;
+}
+
+.projects-clone {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  width: min(18rem, calc(100vw - 3rem));
+}
+
+.projects-clone form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem;
+}
+
+.projects-clone::backdrop {
+  background: rgba(6, 12, 18, 0.22);
+}
+
+.projects-clone[aria-busy="true"]::backdrop {
+  background: rgba(6, 12, 18, 0.62);
+  backdrop-filter: grayscale(1);
+  cursor: progress;
+}
+
+.projects-clone[aria-busy="true"] button[type="submit"] {
+  opacity: 1;
+  color: #a4d9c0;
+  cursor: progress;
+}
+
+.projects-clone-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
 }
 
 .projects-popover-recent-list {

@@ -24,6 +24,17 @@ export const createNamedEmptyProject = (reservedNames: string[]): Project => {
   };
 };
 
+export const createClonedProject = (project: Project, name: string): Project => {
+  const now = Date.now();
+  return {
+    ...project,
+    id: createId("project"),
+    name: name.trim(),
+    createdAt: now,
+    updatedAt: now
+  };
+};
+
 export const createClearedProject = (project: Project): Project => {
   const clearedProject = createEmptyProject();
 

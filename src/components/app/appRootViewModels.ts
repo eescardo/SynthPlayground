@@ -3,65 +3,22 @@
 import type { RefObject } from "react";
 import type { AudioEngine } from "@/audio/engine";
 import type { ComposerControllerProps } from "@/components/app/ComposerController";
-import type { ComposerProjectMenuProps, ComposerViewProps } from "@/components/app/ComposerView";
+import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
+import type { ComposerViewProps } from "@/components/app/ComposerView";
 import type { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
 import type { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import type { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
 import type { usePlaybackController } from "@/hooks/usePlaybackController";
 import type { useRecordingController } from "@/hooks/useRecordingController";
-import type { RecentProjectSnapshot } from "@/lib/persistence";
 import { isPatchRemovable } from "@/lib/patch/source";
 import type { ProjectAssetLibrary } from "@/types/assets";
 import type { Project } from "@/types/music";
 import type { Patch } from "@/types/patch";
 
-type ProjectMenuProps = ComposerProjectMenuProps;
-
 type PatchWorkspaceState = ReturnType<typeof usePatchWorkspaceState>;
 type RecordingState = ReturnType<typeof useRecordingController>;
 type PlaybackState = ReturnType<typeof usePlaybackController>;
 type HardwareNavigationState = ReturnType<typeof useHardwareNavigation>;
-
-interface UseProjectMenuPropsOptions {
-  importInputRef: RefObject<HTMLInputElement | null>;
-  recentProjects: RecentProjectSnapshot[];
-  createNewProject: () => Promise<void>;
-  exportJson: () => void;
-  openRecentProject: (projectId: string) => Promise<void>;
-  resetToDefaultProject: () => Promise<void>;
-  importJson: (file: File) => Promise<void>;
-}
-
-export function createProjectMenuProps(options: UseProjectMenuPropsOptions): ProjectMenuProps {
-  const {
-    createNewProject,
-    exportJson,
-    importInputRef,
-    importJson,
-    openRecentProject,
-    recentProjects,
-    resetToDefaultProject
-  } = options;
-
-  return {
-    importInputRef,
-    recentProjects,
-    onNewProject: () => {
-      void createNewProject();
-    },
-    onExportJson: exportJson,
-    onImportJson: () => importInputRef.current?.click(),
-    onOpenRecentProject: (projectId: string) => {
-      void openRecentProject(projectId);
-    },
-    onResetToDefaultProject: () => {
-      void resetToDefaultProject();
-    },
-    onImportFile: (file: File) => {
-      void importJson(file);
-    }
-  };
-}
 
 interface ComposerProjectState {
   project: Project;
@@ -230,7 +187,7 @@ export function createTrackCanvasActionGroups(options: CreateTrackCanvasActionGr
 
 interface UseComposerControllerPropsOptions {
   clipboard: ComposerControllerProps["clipboard"];
-  projectMenuProps: ProjectMenuProps;
+  projectMenuProps: ProjectMenuModel;
   projectState: ComposerProjectState;
   runtimeState: ComposerRuntimeState;
   runtimeErrorMessage?: string | null;
@@ -388,7 +345,7 @@ interface UsePatchWorkspaceControllerPropsOptions {
   projectAssets: ProjectAssetLibrary;
   playheadBeat: number;
   selectedPatch: Patch;
-  projectMenuProps: ProjectMenuProps;
+  projectMenuProps: ProjectMenuModel;
   validationIssues: UsePatchWorkspaceControllerOptions["validationIssues"];
   selectedPatchHasErrors: boolean;
   patchWorkspace: PatchWorkspaceState;
@@ -408,7 +365,7 @@ export function createPatchWorkspaceControllerProps(
     projectAssets: options.projectAssets,
     playheadBeat: options.playheadBeat,
     selectedPatch: options.selectedPatch,
-    ...options.projectMenuProps,
+    projectMenu: options.projectMenuProps,
     validationIssues: options.validationIssues,
     selectedPatchHasErrors: options.selectedPatchHasErrors,
     patchWorkspace: options.patchWorkspace,

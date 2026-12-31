@@ -9,7 +9,7 @@ Resolve arguments before reviewing or editing.
 Bracketed fields are optional placeholders, not literal syntax. Quoted free text and explicit `PR=`, `instructions=`, and `model=` are useful when positional meaning is unclear. Do not mistake numbers inside instructions for PR numbers or consume arbitrary trailing prose as a model. Examples:
 
 - `/code-review` — PR created in this conversation.
-- `/code-review #104 "Focus on undo and keyboard behavior" model=gpt-5.6-sol`
+- `/code-review #104 "Focus on undo and keyboard behavior" model=gpt-6.3-astra`
 - `/loop-review-fix "the pan PR" "Preserve clipboard compatibility"`
 - `/pr-digest https://github.com/eescardo/SynthPlayground/pull/99`
 
@@ -29,7 +29,7 @@ Review and digest may inspect closed/merged PRs. Convergence requires an open PR
 
 ## Model selection
 
-Default to **`gpt-5.6-sol`** for review. Check the running host's advertised model IDs and aliases before delegation. Do not invent a model ID or silently inherit the orchestrator's model. If the requested/default model is unavailable, offer available choices and wait for a selection before dispatch. Honor a user-confirmed mapping for the rest of that invocation.
+Default to **`gpt-6.3-astra`** for review. Check the running host's advertised model IDs and aliases before delegation. Do not invent a model ID or silently inherit the orchestrator's model. If the requested/default model is unavailable, offer available choices and wait for a selection before dispatch. Honor a user-confirmed mapping for the rest of that invocation.
 
 An explicit `model=` overrides the default. Record the actual model used in the result. The convergence model applies to both reviewer and fixer unless the user names separate models. Digest uses the named model through a fresh subagent when specified; otherwise it may run in the main agent without changing models.
 

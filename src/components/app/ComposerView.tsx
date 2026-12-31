@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, RefObject } from "react";
+import type { ComponentProps } from "react";
 import type { ComposerRecordPhase } from "@/components/composer/ComposerActionsBar";
 import type { PlaybackStopMode } from "@/hooks/usePlaybackController";
 import { QuickHelpDialog } from "@/components/QuickHelpDialog";
@@ -9,7 +9,7 @@ import { RecordingDock } from "@/components/composer/RecordingDock";
 import { TimelineActionsPopover } from "@/components/TimelineActionsPopover";
 import { TimelineActionsPopoverRequest, TrackCanvas, TrackCanvasSelection } from "@/components/tracks/TrackCanvas";
 import { TransportBar } from "@/components/TransportBar";
-import { RecentProjectSnapshot } from "@/lib/persistence";
+import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
 import { useComposerQuickHelpDialog } from "@/hooks/useComposerQuickHelpDialog";
 import { usePlatformShortcuts } from "@/hooks/usePlatformShortcuts";
 import { Project } from "@/types/music";
@@ -23,7 +23,7 @@ export interface ComposerViewProps {
   pitchPreviewPitch: string;
   invalidPatchIds: Set<string>;
   canvasSelection: TrackCanvasSelection;
-  projectMenu: ComposerProjectMenuProps;
+  projectMenu: ProjectMenuModel;
   transport: ComposerTransportProps;
   runtimeErrorMessage?: string | null;
   recording: ComposerRecordingProps;
@@ -38,17 +38,6 @@ export interface ComposerViewProps {
   automationActions: ComponentProps<typeof TrackCanvas>["automationActions"];
   noteActions: ComponentProps<typeof TrackCanvas>["noteActions"];
   selectionActions: ComponentProps<typeof TrackCanvas>["selectionActions"];
-}
-
-export interface ComposerProjectMenuProps {
-  importInputRef: RefObject<HTMLInputElement | null>;
-  recentProjects: RecentProjectSnapshot[];
-  onNewProject: () => void;
-  onExportJson: () => void;
-  onImportJson: () => void;
-  onOpenRecentProject: (projectId: string) => void;
-  onResetToDefaultProject: () => void;
-  onImportFile: (file: File) => void;
 }
 
 export interface ComposerTransportProps {
@@ -137,15 +126,12 @@ export function ComposerView(props: ComposerViewProps) {
       <div className={styles.layout} data-recording={props.recording.recordingActive}>
         <div className={styles.topChrome}>
           <TransportBar
-            projectName={props.project.name}
+            projectMenu={props.projectMenu}
             tempo={props.project.global.tempo}
             meter={props.project.global.meter}
             gridBeats={props.project.global.gridBeats}
             playheadBeat={props.transport.playheadBeat}
-            importInputRef={props.projectMenu.importInputRef}
-            recentProjects={props.projectMenu.recentProjects}
             onRenameProject={props.projectActions.onRenameProject}
-            onNewProject={props.projectMenu.onNewProject}
             onOpenPatchWorkspace={props.projectActions.onOpenPatchWorkspace}
             workspaceDisabled={props.recording.recordingActive}
             onExportAudio={props.projectActions.onExportAudio}
@@ -153,11 +139,6 @@ export function ComposerView(props: ComposerViewProps) {
             onTempoChange={props.projectActions.onTempoChange}
             onMeterChange={props.projectActions.onMeterChange}
             onGridChange={props.projectActions.onGridChange}
-            onExportJson={props.projectMenu.onExportJson}
-            onImportJson={props.projectMenu.onImportJson}
-            onOpenRecentProject={props.projectMenu.onOpenRecentProject}
-            onResetToDefaultProject={props.projectMenu.onResetToDefaultProject}
-            onImportFile={props.projectMenu.onImportFile}
             onOpenHelp={openHelp}
           />
 

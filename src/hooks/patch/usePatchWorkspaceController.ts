@@ -1,4 +1,4 @@
-import { Dispatch, RefObject, SetStateAction, useCallback, useMemo } from "react";
+import { Dispatch, SetStateAction, useCallback, useMemo } from "react";
 import {
   ProjectWorkspaceProviderProps,
   ProjectWorkspaceTransportContextValue
@@ -11,7 +11,8 @@ import { PatchWorkspaceView } from "@/components/app/PatchWorkspaceView";
 import { downloadJsonFile } from "@/lib/browserDownloads";
 import { NoteClipboardPayload } from "@/lib/clipboard";
 import { createId } from "@/lib/ids";
-import { RecentProjectSnapshot, saveActiveProjectAssets } from "@/lib/persistence";
+import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
+import { saveActiveProjectAssets } from "@/lib/persistence";
 import { exportPatchToJson, importPatchBundleFromJson } from "@/lib/patch/serde";
 import { isPatchRemovable } from "@/lib/patch/source";
 import { createImportedWorkspacePatch } from "@/hooks/patch/patchWorkspacePatchHelpers";
@@ -33,8 +34,7 @@ export interface UsePatchWorkspaceControllerOptions {
   project: Project;
   projectAssets: ProjectAssetLibrary;
   playheadBeat: number;
-  importInputRef: RefObject<HTMLInputElement | null>;
-  recentProjects: RecentProjectSnapshot[];
+  projectMenu: ProjectMenuModel;
   selectedPatch: Patch;
   runtimeErrorMessage?: string | null;
   validationIssues: PatchValidationIssue[];
@@ -48,12 +48,6 @@ export interface UsePatchWorkspaceControllerOptions {
   commitProjectChange: CommitProjectChange;
   setProjectAssets: Dispatch<SetStateAction<ProjectAssetLibrary>>;
   setRuntimeError: SproutErrorSetter;
-  onNewProject: () => void;
-  onExportJson: () => void;
-  onImportJson: () => void;
-  onOpenRecentProject: (projectId: string) => void;
-  onResetToDefaultProject: () => void;
-  onImportFile: (file: File) => void;
 }
 
 const createAvailablePatchName = (existingNames: string[], baseName: string) => {
@@ -81,20 +75,13 @@ export function usePatchWorkspaceController(options: UsePatchWorkspaceController
 } {
   const {
     commitProjectChange,
-    importInputRef,
-    onExportJson,
-    onImportFile,
-    onImportJson,
-    onNewProject,
-    onOpenRecentProject,
-    onResetToDefaultProject,
+    projectMenu,
     onUpsertSamplePlayerAssetData,
     onWriteClipboardPayload,
     patchWorkspace,
     playheadBeat,
     project,
     projectAssets,
-    recentProjects,
     runtimeErrorMessage,
     selectedPatch,
     selectedPatchHasErrors,
@@ -220,8 +207,7 @@ export function usePatchWorkspaceController(options: UsePatchWorkspaceController
       onSelectBaselinePatch: patchWorkspace.setBaselinePatchFromPatchId,
       onClearBaselinePatch: patchWorkspace.clearCurrentPatchBaseline
     },
-    importInputRef,
-    recentProjects,
+    projectMenu,
     probeState: {
       probes: patchWorkspace.probes,
       selectedProbeId: patchWorkspace.selectedProbeId,
@@ -257,12 +243,6 @@ export function usePatchWorkspaceController(options: UsePatchWorkspaceController
     onRenameTab: patchWorkspace.renameWorkspaceTab,
     onOpenPreviewPitchPicker: () => patchWorkspace.setPreviewPitchPickerOpen(true),
     onPreviewNow: () => patchWorkspace.previewSelectedPatchNow(),
-    onNewProject,
-    onExportJson,
-    onImportJson,
-    onOpenRecentProject,
-    onResetToDefaultProject,
-    onImportFile,
     onInstrumentEditorReady: patchWorkspace.handleInstrumentEditorReady,
     onSelectNode: patchWorkspace.setSelectedNodeId,
     onSelectMacro: patchWorkspace.setSelectedMacroId,

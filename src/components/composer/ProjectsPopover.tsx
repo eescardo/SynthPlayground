@@ -1,22 +1,15 @@
 "use client";
 
-import { RefObject } from "react";
+import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
 
-import { RecentProjectSnapshot } from "@/lib/persistence";
-
-interface ProjectsPopoverProps {
-  importInputRef: RefObject<HTMLInputElement | null>;
-  recentProjects: RecentProjectSnapshot[];
-  onNewProject: () => void;
-  onExportJson: () => void;
-  onImportJson: () => void;
-  onOpenRecentProject: (projectId: string) => void;
-  onResetToDefaultProject: () => void;
-  onImportFile: (file: File) => void;
+interface ProjectsPopoverProps extends ProjectMenuModel {
   onClose: () => void;
 }
 
 export function ProjectsPopover({
+  cloneDisabled,
+  onRequestClone,
+  onRetryRecentProjects,
   importInputRef,
   recentProjects,
   onNewProject,
@@ -39,19 +32,33 @@ export function ProjectsPopover({
       aria-label="Project actions"
       onPointerDown={(event) => event.stopPropagation()}
     >
+      <h2 className="projects-popover-title">Sprout Projects</h2>
       <button type="button" onClick={() => runAction(onNewProject)}>
-        New Project
+        New
       </button>
       <button type="button" onClick={() => runAction(onResetToDefaultProject)}>
-        New Project From Template
+        New From Template
+      </button>
+      <button
+        type="button"
+        disabled={cloneDisabled}
+        title={cloneDisabled ? "Stop recording before cloning" : undefined}
+        onClick={() => runAction(onRequestClone)}
+      >
+        Clone
       </button>
       <div className="timeline-actions-popover-divider" aria-hidden="true" />
       <button type="button" onClick={() => runAction(onExportJson)}>
-        Export Project
+        Export
       </button>
       <button type="button" onClick={onImportJson}>
-        Import Project
+        Import
       </button>
+      {onRetryRecentProjects && (
+        <button type="button" onClick={() => runAction(onRetryRecentProjects)}>
+          Retry loading recent projects
+        </button>
+      )}
       {recentProjects.length > 0 && (
         <>
           <div className="timeline-actions-popover-divider" aria-hidden="true" />
