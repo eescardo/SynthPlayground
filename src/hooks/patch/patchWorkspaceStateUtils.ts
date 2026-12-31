@@ -8,7 +8,9 @@ export interface LocalPatchWorkspaceTab extends PatchWorkspaceTabState {
   migrationNotice: string | null;
 }
 
-export const PATCH_WORKSPACE_TAB_MACRO_VALUES_SESSION_KEY = "synth-playground:patch-workspace-tab-macro-values";
+// Clones keep the source tab IDs. Preview overrides belong to the project that created them.
+export const tabMacroSessionKey = (projectId: string) =>
+  `synth-playground:patch-workspace-tab-macro-values:${projectId}`;
 export const MAX_PATCH_WORKSPACE_TABS = 16;
 
 export const isTextEditingTarget = (target: EventTarget | null) => {

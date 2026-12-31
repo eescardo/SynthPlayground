@@ -135,3 +135,37 @@ test("patch workspace can retry a failed recents refresh without cloning again",
     { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
   );
 }, 120_000);
+
+test("a clone starts at patch defaults and keeps preview macros separate across switches", async () => {
+  const project = createDefaultProject();
+  project.name = "Sketch";
+  const patch = project.patches.find((candidate) => candidate.id === project.tracks[0].instrumentPatchId)!;
+  const initial = String(patch.ui.macros[0].defaultNormalized ?? 0.5);
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      await page.getByRole("button", { name: "Open Patch Workspace" }).click();
+      const slider = page.locator('[data-ui="patch-macro-panel"] input[type="range"]').first();
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      const openProject = async (name: string) => {
+        await projects.click();
+        await page.getByRole("dialog", { name: "Project actions" }).getByRole("button", { name, exact: true }).click();
+      };
+      await expect(slider).toHaveValue(initial);
+      await slider.press("Home");
+      await expect(slider).toHaveValue("0");
+      await openProject("Clone");
+      const prompt = page.getByRole("dialog", { name: "Clone project" });
+      await prompt.getByRole("textbox").press("Enter");
+      await expect(prompt).toBeHidden();
+      await expect(slider).toHaveValue(initial);
+      await slider.press("End");
+      await expect(slider).toHaveValue("1");
+      await openProject("Sketch");
+      await expect(slider).toHaveValue("0");
+      await openProject("Sketch (Copy)");
+      await expect(slider).toHaveValue("1");
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);

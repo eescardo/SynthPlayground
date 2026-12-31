@@ -93,7 +93,10 @@ export function usePatchWorkspaceState(options: UsePatchWorkspaceStateOptions) {
     patchNameById,
     commitProjectChange
   });
-  const { tabMacroValuesById, setTabMacroValuesById } = usePatchWorkspaceTabMacroSession(tabs.map((tab) => tab.id));
+  const { tabMacroValuesById, setTabMacroValuesById } = usePatchWorkspaceTabMacroSession(
+    project.id,
+    tabs.map((tab) => tab.id)
+  );
   const [patchEditError, setPatchEditError] = useState<string | null>(null);
 
   const selectedPatch = useMemo(
