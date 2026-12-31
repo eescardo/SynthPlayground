@@ -44,6 +44,8 @@ When asked to make code changes, aim for end-to-end delivery, not just a patch.
 
 ## Task Branch and PR Workflow
 
+The user owns the canonical GitHub repository `eescardo/SynthPlayground`. For requested code changes, the user authorizes publishing task branches and commits, opening or updating pull requests, and attaching review artifacts to that repository. Before publishing, verify that `origin` and the target repository both point to `eescardo/SynthPlayground`. Ask the user if the destination differs or cannot be verified.
+
 Treat each substantial user request as either:
 
 - a new task that should get its own branch and PR, or
