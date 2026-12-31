@@ -114,7 +114,7 @@ When the user requests one of these commands, read the corresponding repo-local 
 - `/loop-review-fix [PR] [additional instructions] [model]`: [review/fix loop](.agents/skills/loop-review-fix/SKILL.md), with separate reviewer and fixer agent contexts; reuse the task checkout for fixes and defer scope-expanding decisions to the user.
 - `/pr-digest [PR] [additional instructions] [model]`: [progressive PR explanation](.agents/skills/pr-digest/SKILL.md), from TL;DR to architecture, modules, and an ordered code-reading path.
 
-PR arguments may be numbers, URLs, branches, or clear contextual references. With no argument, use the PR created in this conversation; ask the user to choose when multiple active PRs are plausible. Review and convergence default to `gpt-5.6-sol`; report unavailable models rather than silently substituting. Additional instructions modify or augment the selected workflow. These skills are explicit-only and return results in the current conversation. A review or digest alone does not authorize code changes or GitHub review comments.
+PR arguments may be numbers, URLs, branches, or clear contextual references. With no argument, use the PR created in this conversation; ask the user to choose when multiple active PRs are plausible. Review and convergence default to `gpt-6.3-astra`; report unavailable models rather than silently substituting. Additional instructions modify or augment the selected workflow. These skills are explicit-only and return results in the current conversation. A review or digest alone does not authorize code changes or GitHub review comments.
 
 ## Refactors
 
