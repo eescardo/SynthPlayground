@@ -24,9 +24,26 @@ export const createProjectHistory = (project: Project): HistoryState<Project> =>
   };
 };
 
+export async function loadBootstrapState() {
+  // A Recents outage must never put the default project on the active autosave path.
+  const [savedState, recents] = await Promise.all([loadProjectState(), loadRecentProjectSnapshots().catch(toError)]);
+  const migratedState = savedState
+    ? hydrateProjectSnapshot(savedState.project, savedState.assets)
+    : { project: createDefaultProject(), assets: createEmptyProjectAssetLibrary() };
+  return {
+    migratedState,
+    hasSavedProject: Boolean(savedState),
+    recentProjects:
+      recents instanceof Error ? [] : recents.filter(({ project }) => project.id !== migratedState.project.id),
+    recentsError: recents instanceof Error ? recents : null
+  };
+}
+
 export function useAppBootstrap({
-  setRecentProjects
+  setRecentProjects,
+  setRefreshFailed
 }: {
+  setRefreshFailed: (failed: boolean) => void;
   setRecentProjects: Dispatch<SetStateAction<RecentProjectSnapshot[]>>;
 }) {
   const [projectHistory, setProjectHistory] = useState<HistoryState<Project>>(() =>
@@ -46,17 +63,11 @@ export function useAppBootstrap({
 
     const boot = async () => {
       try {
-        const [savedState, loadedRecentProjects] = await Promise.all([
-          loadProjectState(),
-          loadRecentProjectSnapshots()
-        ]);
-        const migratedState = savedState
-          ? hydrateProjectSnapshot(savedState.project, savedState.assets)
-          : { project: createDefaultProject(), assets: createEmptyProjectAssetLibrary() };
+        const { migratedState, hasSavedProject, recentProjects, recentsError } = await loadBootstrapState();
         if (cancelled) {
           return;
         }
-        if (savedState) {
+        if (hasSavedProject) {
           saveProjectState(migratedState.project, migratedState.assets).catch(() => {
             // ignore migration save failures
           });
@@ -64,7 +75,19 @@ export function useAppBootstrap({
         setProjectAssets(migratedState.assets);
         setProjectHistory(createProjectHistory(migratedState.project));
         setSelectedTrackId(migratedState.project.tracks[0]?.id);
-        setRecentProjects(loadedRecentProjects.filter(({ project }) => project.id !== migratedState.project.id));
+        setRecentProjects(recentProjects);
+        setRefreshFailed(Boolean(recentsError));
+        if (recentsError) {
+          setRuntimeError(
+            createSproutError({
+              source: "project_bootstrap",
+              code: "recents_refresh_failed",
+              severity: "warning",
+              message: "Couldn’t load recent projects. Retry from the Projects menu.",
+              error: recentsError
+            })
+          );
+        }
         setReady(true);
       } catch (error) {
         const cause = toError(error);
@@ -95,7 +118,7 @@ export function useAppBootstrap({
     return () => {
       cancelled = true;
     };
-  }, [setRecentProjects, setRuntimeError]);
+  }, [setRecentProjects, setRefreshFailed, setRuntimeError]);
 
   return {
     project,

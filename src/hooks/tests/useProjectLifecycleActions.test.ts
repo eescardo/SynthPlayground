@@ -11,7 +11,7 @@ vi.mock("@/lib/persistence", () => ({
   saveRecentProjectSnapshot: vi.fn()
 }));
 
-function setup() {
+function setup(refreshFailed = false) {
   const project = createDefaultProject();
   project.global.tempo = 139;
   const projectAssets: ProjectAssetLibrary = {
@@ -28,6 +28,8 @@ function setup() {
     playback: { stopPlayback: vi.fn() },
     commitProjectChange: vi.fn(),
     resetProjectState: vi.fn(),
+    refreshFailed,
+    setRefreshFailed: vi.fn(),
     refreshRecentProjects: vi.fn(),
     setSelectedTrackId: vi.fn(),
     setRuntimeError: vi.fn(),
@@ -63,6 +65,18 @@ describe("clone project", () => {
     expect(assets).toEqual(projectAssets);
     expect(resetProjectState).toHaveBeenCalledWith(copy, projectAssets);
     expect(refreshRecentProjects).toHaveBeenCalledWith(copy.id);
+  });
+
+  it("retries a startup Recents failure without switching or claiming a save", async () => {
+    const actions = setup(true);
+    actions.refreshRecentProjects.mockRejectedValueOnce(new Error("still unavailable"));
+    await actions.retryRecentProjects!();
+    expect(actions.setRefreshFailed).toHaveBeenLastCalledWith(true);
+    expect(actions.setRuntimeError.mock.calls[0][0].message).not.toContain("Project saved");
+    await actions.retryRecentProjects!();
+    expect(actions.refreshRecentProjects).toHaveBeenCalledWith(actions.project.id);
+    expect(actions.setRefreshFailed).toHaveBeenLastCalledWith(false);
+    expect(actions.resetProjectState).not.toHaveBeenCalled();
   });
 
   it("rejects overlapping commands from the first write through refresh and releases the lock", async () => {

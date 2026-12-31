@@ -101,7 +101,8 @@ function AppRootState({ children }: { children: ReactNode }) {
   const clearEditorSelectionState = useCallback(() => {
     setEditorSelection(clearEditorSelection());
   }, []);
-  const { recentProjects, setRecentProjects, refreshRecentProjects } = useProjectRecents();
+  const { recentProjects, setRecentProjects, refreshRecentProjects, refreshFailed, setRefreshFailed } =
+    useProjectRecents();
   const {
     clearTransientComposerUi,
     patchRemovalDialog,
@@ -125,7 +126,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     setProjectHistory,
     setRuntimeError,
     setSelectedTrackId
-  } = useAppBootstrap({ setRecentProjects });
+  } = useAppBootstrap({ setRecentProjects, setRefreshFailed });
   const { browserCompatibilityIssue, setBrowserCompatibilityIssue, wasmReady } = useWasmReadiness({
     ready,
     setRuntimeError
@@ -690,6 +691,8 @@ function AppRootState({ children }: { children: ReactNode }) {
     commitProjectChange,
     resetProjectState,
     refreshRecentProjects,
+    refreshFailed,
+    setRefreshFailed,
     setRecentProjects,
     setSelectedTrackId,
     setRuntimeError,

@@ -39,6 +39,8 @@ interface UseProjectLifecycleActionsArgs {
   };
   commitProjectChange: CommitProjectChange;
   resetProjectState: (nextProject: Project, nextAssets?: ProjectAssetLibrary) => void;
+  refreshFailed: boolean;
+  setRefreshFailed: (failed: boolean) => void;
   refreshRecentProjects: (activeProjectId?: string) => Promise<void>;
   setSelectedTrackId: Dispatch<SetStateAction<string | undefined>>;
   setRuntimeError: SproutErrorSetter;
@@ -55,6 +57,8 @@ export const useProjectLifecycleActions = ({
   commitProjectChange,
   resetProjectState,
   refreshRecentProjects,
+  refreshFailed,
+  setRefreshFailed,
   setSelectedTrackId,
   setRuntimeError,
   clearTransientComposerUi
@@ -62,7 +66,6 @@ export const useProjectLifecycleActions = ({
   // The ref also covers a second command arriving before React renders the disabled controls.
   const switchInFlight = useRef(false);
   const [switching, setSwitching] = useState(false);
-  const [refreshFailed, setRefreshFailed] = useState(false);
   const runExclusive = useCallback(async (operation: () => Promise<void>) => {
     if (switchInFlight.current) return;
     switchInFlight.current = true;
@@ -96,13 +99,13 @@ export const useProjectLifecycleActions = ({
             source: "project_lifecycle",
             code: "recents_refresh_failed",
             severity: "warning",
-            message: "Project saved. Couldn’t refresh recent projects. Retry from the Projects menu.",
+            message: `${previous ? "Project saved. " : ""}Couldn’t refresh recent projects. Retry from the Projects menu.`,
             error: toError(error)
           })
         );
       }
     },
-    [refreshRecentProjects, setRecentProjects, setRuntimeError]
+    [refreshRecentProjects, setRecentProjects, setRefreshFailed, setRuntimeError]
   );
 
   const activateProjectSnapshot = useCallback(
