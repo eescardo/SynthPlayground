@@ -10,10 +10,10 @@ export async function withRecentsWriteBlocked(page: Page, run: () => Promise<voi
     });
     const store = db.transaction("project_meta", "readwrite").objectStore("project_meta");
     let holding = true;
-    const keepAlive = () => {
-      if (holding) store.get("recent_projects").onsuccess = keepAlive;
+    // Keep the handler anonymous so tsx doesn't inject a Node-only __name helper into the page.
+    store.get("recent_projects").onsuccess = function () {
+      if (holding) store.get("recent_projects").onsuccess = this.onsuccess;
     };
-    keepAlive();
     return () => {
       holding = false;
       db.close();
