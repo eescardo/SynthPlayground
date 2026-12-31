@@ -1,6 +1,6 @@
 "use client";
 
-import { Dispatch, SetStateAction, useCallback, useEffect, useRef, useState } from "react";
+import { Dispatch, SetStateAction, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { createProjectSnapshot, hydrateProjectSnapshot } from "@/lib/projectLifecycle";
 import { createHistory, HistoryState } from "@/lib/history";
 import { freezeProjectSnapshot } from "@/lib/projectImmutability";
@@ -37,15 +37,9 @@ export function useAppBootstrap({
   const [selectedTrackId, setSelectedTrackId] = useState<string | undefined>(undefined);
   const [runtimeError, setRuntimeErrorState] = useState<SproutError | null>(null);
   const project = projectHistory.current;
-  const latestAutosaveStateRef = useRef<{ project: Project; assets: ProjectAssetLibrary }>({
-    project,
-    assets: projectAssets
-  });
   const setRuntimeError = useCallback<SproutErrorSetter>((value) => {
     setRuntimeErrorState((previous) => (typeof value === "function" ? value(previous) : value));
   }, []);
-
-  latestAutosaveStateRef.current = { project, assets: projectAssets };
 
   useEffect(() => {
     let cancelled = false;
@@ -103,17 +97,6 @@ export function useAppBootstrap({
     };
   }, [setRecentProjects, setRuntimeError]);
 
-  useEffect(() => {
-    if (!ready) return;
-    const timer = window.setTimeout(() => {
-      const latest = latestAutosaveStateRef.current;
-      saveProjectState(createProjectSnapshot(latest.project), latest.assets).catch(() => {
-        // ignore autosave errors
-      });
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [project, projectAssets, ready]);
-
   return {
     project,
     projectAssets,
@@ -125,4 +108,17 @@ export function useAppBootstrap({
     setRuntimeError,
     setSelectedTrackId
   };
+}
+
+// Cancel the outgoing project's delayed write before a switch and resume even after a failed switch.
+export function useProjectAutosave(project: Project, assets: ProjectAssetLibrary, enabled: boolean) {
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const timer = window.setTimeout(() => {
+      saveProjectState(createProjectSnapshot(project), assets).catch(() => {
+        // ignore autosave errors
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [project, assets, enabled]);
 }

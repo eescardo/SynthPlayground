@@ -54,7 +54,7 @@ import { useComposerTimelineActionsPopover } from "@/hooks/useComposerTimelineAc
 import { useAppPitchPickerActions, useAppPitchPickerHotkeys } from "@/hooks/app/useAppPitchPicker";
 import { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
 import { useHardwareNavigationPreview } from "@/hooks/useHardwareNavigationPreview";
-import { useAppBootstrap } from "@/hooks/app/useAppBootstrap";
+import { useAppBootstrap, useProjectAutosave } from "@/hooks/app/useAppBootstrap";
 import { useWasmReadiness } from "@/hooks/app/useWasmReadiness";
 import { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
 import { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
@@ -691,10 +691,12 @@ function AppRootState({ children }: { children: ReactNode }) {
     commitProjectChange,
     resetProjectState,
     refreshRecentProjects,
+    setRecentProjects,
     setSelectedTrackId,
     setRuntimeError,
     clearTransientComposerUi
   });
+  useProjectAutosave(project, projectAssets, ready && !projectLifecycle.switching);
   const workspaceView = pathname.endsWith("/patch-workspace") ? "patch-workspace" : "composer";
   const selectedPitchPreviewNote = useMemo(
     () => (workspaceView === "composer" ? getSingleSelectedTrackNote(project.tracks, selectedContent) : null),
@@ -869,7 +871,8 @@ function AppRootState({ children }: { children: ReactNode }) {
       deleteSelectedNoteSelection
     }
   });
-  const runtimeErrorDisplayMessage = runtimeError?.severity === "error" ? runtimeError.message : null;
+  const runtimeErrorDisplayMessage =
+    runtimeError?.severity === "error" || runtimeError?.code === "recents_refresh_failed" ? runtimeError.message : null;
 
   const composerControllerProps: ComposerControllerProps = createComposerControllerProps({
     clipboard: writeClipboardPayload,

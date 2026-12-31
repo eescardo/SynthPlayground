@@ -1,17 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
-import { createAvailableProjectName } from "@/lib/projectManagement";
 
 interface ProjectsPopoverProps extends ProjectMenuModel {
+  onRequestClone: () => void;
   onClose: () => void;
 }
 
 export function ProjectsPopover({
-  projectName,
   cloneDisabled,
-  onCloneProject,
+  onRequestClone,
+  onRetryRecentProjects,
   importInputRef,
   recentProjects,
   onNewProject,
@@ -22,48 +21,10 @@ export function ProjectsPopover({
   onImportFile,
   onClose
 }: ProjectsPopoverProps) {
-  const [cloneName, setCloneName] = useState<string | null>(null);
   const runAction = (action: () => void) => {
     action();
     onClose();
   };
-
-  if (cloneName !== null) {
-    return (
-      <form
-        className="projects-popover projects-clone"
-        role="dialog"
-        aria-label="Clone project"
-        onPointerDown={(event) => event.stopPropagation()}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (cloneName.trim() && !cloneDisabled) runAction(() => onCloneProject(cloneName.trim()));
-        }}
-      >
-        <label className="projects-popover-title" htmlFor="clone-name">
-          Name your clone
-        </label>
-        <input
-          id="clone-name"
-          autoFocus
-          onFocus={(event) => event.currentTarget.select()}
-          value={cloneName}
-          onChange={(event) => setCloneName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") event.stopPropagation();
-          }}
-        />
-        <div className="projects-clone-actions">
-          <button type="button" className="secondary-action" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" disabled={!cloneName.trim() || cloneDisabled}>
-            Clone
-          </button>
-        </div>
-      </form>
-    );
-  }
 
   return (
     <div
@@ -83,10 +44,7 @@ export function ProjectsPopover({
         type="button"
         disabled={cloneDisabled}
         title={cloneDisabled ? "Stop recording before cloning" : undefined}
-        onClick={() => {
-          const names = recentProjects.map(({ project }) => project.name);
-          setCloneName(createAvailableProjectName(names, `${projectName} (Copy)`));
-        }}
+        onClick={onRequestClone}
       >
         Clone
       </button>
@@ -97,6 +55,11 @@ export function ProjectsPopover({
       <button type="button" onClick={onImportJson}>
         Import
       </button>
+      {onRetryRecentProjects && (
+        <button type="button" onClick={() => runAction(onRetryRecentProjects)}>
+          Retry loading recent projects
+        </button>
+      )}
       {recentProjects.length > 0 && (
         <>
           <div className="timeline-actions-popover-divider" aria-hidden="true" />

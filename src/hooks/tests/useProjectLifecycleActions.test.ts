@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useProjectLifecycleActions } from "@/hooks/useProjectLifecycleActions";
 import { createDefaultProject } from "@/lib/patch/presets";
-import { saveProjectState, saveRecentProjectSnapshot } from "@/lib/persistence";
+import { saveProjectState, saveRecentProjectSnapshot, type RecentProjectSnapshot } from "@/lib/persistence";
 import type { ProjectAssetLibrary } from "@/types/assets";
 
 vi.mock("@/lib/persistence", () => ({
@@ -22,7 +22,8 @@ function setup() {
   const options = {
     project,
     projectAssets,
-    recentProjects: [],
+    recentProjects: [{ project: { ...project, id: "old" }, assets: projectAssets }],
+    setRecentProjects: vi.fn(),
     audioEngineRef: { current: null },
     playback: { stopPlayback: vi.fn() },
     commitProjectChange: vi.fn(),
@@ -62,6 +63,74 @@ describe("clone project", () => {
     expect(assets).toEqual(projectAssets);
     expect(resetProjectState).toHaveBeenCalledWith(copy, projectAssets);
     expect(refreshRecentProjects).toHaveBeenCalledWith(copy.id);
+  });
+
+  it("rejects overlapping commands from the first write through refresh and releases the lock", async () => {
+    const actions = setup();
+    let releaseWrite!: () => void;
+    let releaseRefresh!: () => void;
+    const write = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const refresh = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    vi.mocked(saveRecentProjectSnapshot).mockReturnValueOnce(write);
+    actions.refreshRecentProjects.mockReturnValueOnce(refresh);
+    const pending = actions.cloneProject("Variation");
+    const file = new File(["{}"], "song.json");
+    const read = vi.spyOn(file, "text");
+    await Promise.all([
+      actions.cloneProject("Duplicate"),
+      actions.createNewProject(),
+      actions.openRecentProject("old"),
+      actions.importJson(file)
+    ]);
+    actions.clearCurrentProject();
+    expect(read).not.toHaveBeenCalled();
+    expect(actions.commitProjectChange).not.toHaveBeenCalled();
+    expect(saveRecentProjectSnapshot).toHaveBeenCalledOnce();
+    expect(saveProjectState).not.toHaveBeenCalled();
+    releaseWrite();
+    await vi.waitFor(() => expect(actions.refreshRecentProjects).toHaveBeenCalledOnce());
+    await actions.resetToDefaultProject();
+    expect(saveProjectState).toHaveBeenCalledOnce();
+    expect(actions.resetProjectState).toHaveBeenCalledOnce();
+    releaseRefresh();
+    await pending;
+    await actions.createNewProject();
+    expect(saveProjectState).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the saved clone active and the original available when refreshing recents fails", async () => {
+    const actions = setup();
+    actions.refreshRecentProjects.mockRejectedValueOnce(new Error("read failed"));
+    await actions.cloneProject("Variation");
+    const [copy] = vi.mocked(saveProjectState).mock.calls[0]!;
+    expect(actions.resetProjectState).toHaveBeenCalledWith(copy, actions.projectAssets);
+    expect(actions.setRuntimeError).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        code: "recents_refresh_failed",
+        severity: "warning"
+      })
+    );
+    const fallback = actions.setRecentProjects.mock.calls[0]![0] as (
+      current: RecentProjectSnapshot[]
+    ) => RecentProjectSnapshot[];
+    const restored = fallback(actions.recentProjects);
+    expect(restored.map((entry) => entry.project.id)).toEqual([actions.project.id, "old"]);
+    expect(restored[0].assets).toEqual(actions.projectAssets);
+  });
+
+  it("unlocks after the active save fails and allows a retry", async () => {
+    const actions = setup();
+    vi.mocked(saveProjectState).mockRejectedValueOnce(new Error("Storage full"));
+    await actions.cloneProject("Variation");
+    expect(actions.resetProjectState).not.toHaveBeenCalled();
+    expect(actions.refreshRecentProjects).not.toHaveBeenCalled();
+    expect(actions.setRuntimeError).toHaveBeenLastCalledWith(expect.objectContaining({ code: "clone_failed" }));
+    await actions.cloneProject("Variation");
+    expect(actions.resetProjectState).toHaveBeenCalledOnce();
   });
 
   it("leaves the original active if it cannot be saved to recents", async () => {

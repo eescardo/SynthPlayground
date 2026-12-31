@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { afterEach, test } from "vitest";
+import { withRecentsWriteBlocked } from "../../scripts/ui-capture/projectSwitch";
 import { createDefaultProject } from "../../src/lib/patch/presets";
 import { createComposerTestHarness, readActiveProject } from "./helpers/composerTestHarness";
 
@@ -32,15 +33,49 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       await expect(prompt).toBeHidden();
       expect((await readActiveProject(page)).id).toBe(project.id);
 
+      await expect(projects).toBeFocused();
+      await projects.press("Enter");
+      await clone.press("Space");
+      await name.press("Tab");
+      const cancel = prompt.getByRole("button", { name: "Cancel" });
+      await expect(cancel).toBeFocused();
+      await cancel.press("Enter");
+      await expect(prompt).toBeHidden();
+      await expect(projects).toBeFocused();
+      await expect(page.getByRole("status", { name: "Composer mode" })).toHaveText("Editing");
+
       await tempo.fill("131");
+      const tempoBox = (await tempo.boundingBox())!;
       await projects.click();
       await clone.click();
       await name.fill("  Variation  ");
-      await name.press("Enter");
+      await withRecentsWriteBlocked(page, async () => {
+        await name.press("Enter");
+        await expect(prompt).toHaveAttribute("aria-busy", "true");
+        await expect(prompt.getByText("Cloning…")).toBeDisabled();
+        expect(await prompt.evaluate((element) => element.matches(":modal"))).toBe(true);
+        expect(await prompt.evaluate((element) => getComputedStyle(element, "::backdrop").backdropFilter)).toContain(
+          "grayscale"
+        );
+        await expect(cancel).toBeDisabled();
+        await expect(name).toBeDisabled();
+        await page.mouse.click(tempoBox.x + 4, tempoBox.y + 4);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Space");
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Control+z");
+        await page.keyboard.press("Backspace");
+        await expect(prompt).toBeVisible();
+        await expect(page.locator(".transport-right input[type=number]")).toHaveValue("131");
+        await expect(page.locator('[aria-label="Composer mode"]')).toHaveText("Editing");
+      });
+      await expect(prompt).toBeHidden();
+      await expect(projects).toBeFocused();
       await expect(page.locator(".transport-project-name")).toHaveText("Variation");
       const copy = await readActiveProject(page);
       expect(copy.id).not.toBe(project.id);
       expect(copy.global.tempo).toBe(131);
+      expect(copy.tracks.map((track) => track.notes)).toEqual(project.tracks.map((track) => track.notes));
 
       await tempo.fill("146");
       await projects.click();
@@ -51,6 +86,51 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       await menu.getByRole("button", { name: "Variation" }).click();
       await expect(tempo).toHaveValue("146");
       expect((await readActiveProject(page)).id).toBe(copy.id);
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+test("patch workspace can retry a failed recents refresh without cloning again", async () => {
+  const project = createDefaultProject();
+  project.name = "Original";
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      await page.getByRole("button", { name: "Open Patch Workspace" }).click();
+      await expect(page.getByRole("button", { name: "Back to Composer" })).toBeVisible();
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      await projects.press("Space");
+      await page.getByRole("button", { name: "Clone", exact: true }).press("Enter");
+      const prompt = page.getByRole("dialog", { name: "Clone project" });
+      await expect(prompt.getByRole("textbox")).toBeFocused();
+      // The first read builds the recent summary for the write. Fail only the subsequent reload.
+      await page.evaluate(() => {
+        const get = IDBObjectStore.prototype.get;
+        let reads = 0;
+        IDBObjectStore.prototype.get = function (key) {
+          if (this.name === "project_meta" && key === "recent_projects" && ++reads === 2) {
+            IDBObjectStore.prototype.get = get;
+            throw new Error("Simulated recents read failure");
+          }
+          return get.call(this, key);
+        };
+      });
+      await prompt.getByRole("button", { name: "Clone" }).press("Space");
+      await expect(prompt).toBeHidden();
+      const warning = page.getByRole("alert").filter({ hasText: "Project saved" });
+      await expect(warning).toBeVisible();
+      const copy = await readActiveProject(page);
+      expect(copy.name).toBe("Original (Copy)");
+      await projects.click();
+      await expect(page.getByRole("button", { name: "Original", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Retry loading recent projects" }).click();
+      await expect(warning).toBeHidden();
+      expect((await readActiveProject(page)).id).toBe(copy.id);
+      await projects.click();
+      await expect(page.getByRole("button", { name: "Retry loading recent projects" })).toHaveCount(0);
+      await page.getByRole("button", { name: "Original", exact: true }).click();
+      await expect.poll(async () => (await readActiveProject(page)).id).toBe(project.id);
     },
     { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
   );

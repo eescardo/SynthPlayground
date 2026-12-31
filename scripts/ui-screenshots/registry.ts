@@ -1,4 +1,5 @@
 import { expect, Page } from "@playwright/test";
+import { withRecentsWriteBlocked } from "../ui-capture/projectSwitch";
 import {
   PATCH_WORKSPACE_CAPTURE_ROOT_SELECTOR,
   createMicrotonalCaptureProject,
@@ -116,6 +117,12 @@ export const SCREENSHOT_SCENARIO_DEFINITIONS: Record<ScreenshotScenario, Screens
         await clone.click();
         await expect(menu.getByRole("textbox")).toBeFocused();
         await savePageScreenshot(page, outputPath.replace(/\.png$/, "-clone.png"));
+        await withRecentsWriteBlocked(page, async () => {
+          await menu.getByRole("button", { name: "Clone", exact: true }).click();
+          await expect(menu).toHaveAttribute("aria-busy", "true");
+          await savePageScreenshot(page, outputPath.replace(/\.png$/, "-cloning.png"));
+        });
+        await expect(menu).toBeHidden();
       }
     }
   },

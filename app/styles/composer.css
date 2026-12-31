@@ -278,7 +278,35 @@
 }
 
 .projects-clone {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
   width: min(18rem, calc(100vw - 3rem));
+}
+
+.projects-clone form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem;
+}
+
+.projects-clone::backdrop {
+  background: rgba(6, 12, 18, 0.22);
+}
+
+.projects-clone[aria-busy="true"]::backdrop {
+  background: rgba(6, 12, 18, 0.62);
+  backdrop-filter: grayscale(1);
+  cursor: progress;
+}
+
+.projects-clone[aria-busy="true"] button[type="submit"] {
+  opacity: 1;
+  color: #a4d9c0;
+  cursor: progress;
 }
 
 .projects-clone-actions {

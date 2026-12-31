@@ -26,6 +26,8 @@ interface UseProjectMenuPropsOptions {
   recentProjects: RecentProjectSnapshot[];
   projectName: string;
   cloneDisabled: boolean;
+  switching: boolean;
+  retryRecentProjects?: () => Promise<void>;
   cloneProject: (name: string) => Promise<void>;
   createNewProject: () => Promise<void>;
   exportJson: () => void;
@@ -50,9 +52,9 @@ export function createProjectMenuProps(options: UseProjectMenuPropsOptions): Pro
     recentProjects,
     projectName: options.projectName,
     cloneDisabled: options.cloneDisabled,
-    onCloneProject: (name) => {
-      void options.cloneProject(name);
-    },
+    switching: options.switching,
+    onRetryRecentProjects: options.retryRecentProjects,
+    onCloneProject: options.cloneProject,
     onNewProject: () => {
       void createNewProject();
     },
