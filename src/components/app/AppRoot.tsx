@@ -698,7 +698,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     setRuntimeError,
     clearTransientComposerUi
   });
-  useProjectAutosave(project, projectAssets, ready && !projectLifecycle.switching);
+  useProjectAutosave(project, projectAssets, ready && !projectLifecycle.autosavePaused);
   const workspaceView = pathname.endsWith("/patch-workspace") ? "patch-workspace" : "composer";
   const selectedPitchPreviewNote = useMemo(
     () => (workspaceView === "composer" ? getSingleSelectedTrackNote(project.tracks, selectedContent) : null),

@@ -11,7 +11,10 @@ vi.mock("@/lib/persistence", () => ({
   saveRecentProjectSnapshot: vi.fn()
 }));
 
-function setup(refreshFailed = false) {
+function setup(
+  refreshFailed = false,
+  start?: (actions: ReturnType<typeof useProjectLifecycleActions>, refresh: ReturnType<typeof vi.fn>) => void
+) {
   const project = createDefaultProject();
   project.global.tempo = 139;
   const projectAssets: ProjectAssetLibrary = {
@@ -37,7 +40,10 @@ function setup(refreshFailed = false) {
   };
   let actions!: ReturnType<typeof useProjectLifecycleActions>;
   function Probe() {
+    // Start once during render so the server probe observes pending state on the resulting rerender.
+    const firstRender = !actions;
     actions = useProjectLifecycleActions(options);
+    if (firstRender) start?.(actions, options.refreshRecentProjects);
     return null;
   }
   renderToString(createElement(Probe));
@@ -77,6 +83,38 @@ describe("clone project", () => {
     expect(actions.refreshRecentProjects).toHaveBeenCalledWith(actions.project.id);
     expect(actions.setRefreshFailed).toHaveBeenLastCalledWith(false);
     expect(actions.resetProjectState).not.toHaveBeenCalled();
+  });
+
+  it("keeps autosave enabled but excludes other project commands during a slow retry", async () => {
+    let finishRead!: () => void;
+    let retry!: Promise<void>;
+    const actions = setup(true, (initial, refresh) => {
+      refresh.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishRead = resolve;
+        })
+      );
+      retry = initial.retryRecentProjects!();
+    });
+    expect(actions.switching).toBe(true);
+    expect(actions.autosavePaused).toBe(false);
+    await actions.cloneProject("Duplicate");
+    await actions.retryRecentProjects!();
+    expect(actions.refreshRecentProjects).toHaveBeenCalledOnce();
+    expect(saveRecentProjectSnapshot).not.toHaveBeenCalled();
+    finishRead();
+    await retry;
+    await actions.cloneProject("Variation");
+    expect(saveProjectState).toHaveBeenCalledOnce();
+  });
+
+  it("pauses autosave while cloning", async () => {
+    let clone!: Promise<void>;
+    const actions = setup(false, (initial) => {
+      clone = initial.cloneProject("Variation");
+    });
+    expect(actions.autosavePaused).toBe(true);
+    await clone;
   });
 
   it("rejects overlapping commands from the first write through refresh and releases the lock", async () => {

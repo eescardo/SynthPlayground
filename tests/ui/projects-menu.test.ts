@@ -26,7 +26,7 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       const tempo = page.getByRole("spinbutton", { name: "Tempo" });
 
       await projects.click();
-      await expect(menu.getByText("Sprout Projects")).toBeVisible();
+      await expect(menu.getByRole("heading", { name: "Sprout Projects", level: 2 })).toBeVisible();
       await expect(menu.getByRole("button")).toHaveText(["New", "New From Template", "Clone", "Export", "Import"]);
       await clone.click();
       await expect(name).toBeFocused();

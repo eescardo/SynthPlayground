@@ -32,7 +32,7 @@ export function ProjectsPopover({
       aria-label="Project actions"
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <span className="projects-popover-title">Sprout Projects</span>
+      <h2 className="projects-popover-title">Sprout Projects</h2>
       <button type="button" onClick={() => runAction(onNewProject)}>
         New
       </button>

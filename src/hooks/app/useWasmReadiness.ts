@@ -12,10 +12,13 @@ export function useWasmReadiness({ ready, setRuntimeError }: { ready: boolean; s
 
   useEffect(() => {
     if (!ready) return;
-    if (isUiCaptureFakeAudioEnabled()) {
+    const markReady = () => {
       setBrowserCompatibilityIssue(null);
-      setRuntimeError(null);
+      setRuntimeError((current) => (current?.source === "wasm_readiness" ? null : current));
       setWasmReady(true);
+    };
+    if (isUiCaptureFakeAudioEnabled()) {
+      markReady();
       return;
     }
     const compatibilityIssue = getBrowserCompatibilityIssue(["wasm-simd"], {
@@ -40,11 +43,7 @@ export function useWasmReadiness({ ready, setRuntimeError }: { ready: boolean; s
     }
 
     loadDspWasm()
-      .then(() => {
-        setBrowserCompatibilityIssue(null);
-        setRuntimeError(null);
-        setWasmReady(true);
-      })
+      .then(markReady)
       .catch((error) => {
         const cause = toError(error);
         setRuntimeError(

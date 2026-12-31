@@ -271,6 +271,7 @@
 }
 
 .projects-popover-title {
+  margin: 0;
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.025em;

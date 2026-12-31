@@ -65,16 +65,16 @@ export const useProjectLifecycleActions = ({
 }: UseProjectLifecycleActionsArgs) => {
   // The ref also covers a second command arriving before React renders the disabled controls.
   const switchInFlight = useRef(false);
-  const [switching, setSwitching] = useState(false);
-  const runExclusive = useCallback(async (operation: () => Promise<void>) => {
+  const [pending, setPending] = useState<"switch" | "retry" | null>(null);
+  const runExclusive = useCallback(async (operation: () => Promise<void>, kind: "switch" | "retry" = "switch") => {
     if (switchInFlight.current) return;
     switchInFlight.current = true;
-    setSwitching(true);
+    setPending(kind);
     try {
       await operation();
     } finally {
       switchInFlight.current = false;
-      setSwitching(false);
+      setPending(null);
     }
   }, []);
 
@@ -245,8 +245,9 @@ export const useProjectLifecycleActions = ({
   );
 
   return {
-    switching,
-    retryRecentProjects: refreshFailed ? () => runExclusive(() => refreshRecents(project.id)) : undefined,
+    switching: pending !== null,
+    autosavePaused: pending === "switch",
+    retryRecentProjects: refreshFailed ? () => runExclusive(() => refreshRecents(project.id), "retry") : undefined,
     clearCurrentProject,
     cloneProject,
     createNewProject,
