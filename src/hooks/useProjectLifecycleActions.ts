@@ -3,6 +3,7 @@ import { toAudioProject } from "@/audio/audioProject";
 import { AudioEngine } from "@/audio/engine";
 import {
   createClearedProject,
+  createClonedProject,
   createNamedEmptyProject,
   createProjectFromDefaultTemplate,
   createProjectSnapshot,
@@ -95,6 +96,28 @@ export const useProjectLifecycleActions = ({
     await switchToProject(nextProject, createEmptyProjectAssetLibrary(), { rememberCurrent: true });
   }, [project.name, recentProjects, switchToProject]);
 
+  const cloneProject = useCallback(
+    async (name: string) => {
+      if (!name.trim()) return;
+      try {
+        await switchToProject(createClonedProject(project, name), projectAssets, { rememberCurrent: true });
+        setRuntimeError(null);
+      } catch (error) {
+        const cause = toError(error);
+        setRuntimeError(
+          createSproutError({
+            source: "project_lifecycle",
+            code: "clone_failed",
+            severity: "error",
+            message: `Failed to clone project. ${cause.message}`,
+            error: cause
+          })
+        );
+      }
+    },
+    [project, projectAssets, setRuntimeError, switchToProject]
+  );
+
   const clearCurrentProject = useCallback(() => {
     playback.stopPlayback();
     const nextProject = createClearedProject(project);
@@ -171,6 +194,7 @@ export const useProjectLifecycleActions = ({
 
   return {
     clearCurrentProject,
+    cloneProject,
     createNewProject,
     importJson,
     openRecentProject,

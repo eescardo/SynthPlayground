@@ -1,24 +1,21 @@
 "use client";
 
 import Image from "next/image";
-import { ChangeEvent, RefObject } from "react";
+import { ChangeEvent } from "react";
 import { ProjectNameControl } from "@/components/composer/ProjectNameControl";
 import { ProjectsMenu } from "@/components/composer/ProjectsMenu";
-import { RecentProjectSnapshot } from "@/lib/persistence";
+import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
 import { formatBeatName } from "@/lib/musicTiming";
 import { clamp } from "@/lib/numeric";
 import { patchWorkspaceIconSrc } from "@/resources/images";
 
 interface TransportBarProps {
-  projectName: string;
   tempo: number;
   meter: "4/4" | "3/4";
   gridBeats: number;
   playheadBeat: number;
-  importInputRef: RefObject<HTMLInputElement | null>;
-  recentProjects: RecentProjectSnapshot[];
+  projectMenu: ProjectMenuModel;
   onRenameProject: (name: string) => void;
-  onNewProject: () => void;
   onOpenPatchWorkspace: () => void;
   workspaceDisabled?: boolean;
   onExportAudio: () => void;
@@ -26,11 +23,6 @@ interface TransportBarProps {
   onTempoChange: (value: number) => void;
   onMeterChange: (value: "4/4" | "3/4") => void;
   onGridChange: (value: number) => void;
-  onExportJson: () => void;
-  onImportJson: () => void;
-  onOpenRecentProject: (projectId: string) => void;
-  onResetToDefaultProject: () => void;
-  onImportFile: (file: File) => void;
   onOpenHelp: () => void;
 }
 
@@ -48,19 +40,7 @@ export function TransportBar(props: TransportBarProps) {
   return (
     <div className="transport">
       <div className="transport-left">
-        <ProjectsMenu
-          className="transport-projects-menu"
-          iconOnly
-          triggerLabel="Projects"
-          importInputRef={props.importInputRef}
-          recentProjects={props.recentProjects}
-          onNewProject={props.onNewProject}
-          onExportJson={props.onExportJson}
-          onImportJson={props.onImportJson}
-          onOpenRecentProject={props.onOpenRecentProject}
-          onResetToDefaultProject={props.onResetToDefaultProject}
-          onImportFile={props.onImportFile}
-        />
+        <ProjectsMenu className="transport-projects-menu" iconOnly triggerLabel="Projects" {...props.projectMenu} />
 
         <button
           type="button"
@@ -82,7 +62,7 @@ export function TransportBar(props: TransportBarProps) {
           <span>Workspace</span>
         </button>
 
-        <ProjectNameControl name={props.projectName} onRename={props.onRenameProject} />
+        <ProjectNameControl name={props.projectMenu.projectName} onRename={props.onRenameProject} />
         <span className="transport-project-divider" aria-hidden="true" />
         <span className="playhead">Beat {formatBeatName(props.playheadBeat, props.gridBeats)}</span>
       </div>

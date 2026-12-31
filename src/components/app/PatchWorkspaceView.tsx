@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import type { RefObject } from "react";
 import { InstrumentEditor } from "@/components/InstrumentEditor";
 import { PitchButtonLabel } from "@/components/PitchButtonLabel";
 import { ProjectsMenu } from "@/components/composer/ProjectsMenu";
@@ -13,7 +12,7 @@ import { PatchBaselineDiffState } from "@/components/patch/patchBaselineDiffStat
 import { PatchEditorSession } from "@/components/patch/patchEditorSession";
 import { QuickHelpDialog } from "@/components/QuickHelpDialog";
 import { usePatchWorkspaceQuickHelpDialog } from "@/hooks/patch/usePatchWorkspaceQuickHelpDialog";
-import { RecentProjectSnapshot } from "@/lib/persistence";
+import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
 import { composerNoteIconSrc } from "@/resources/images";
 import { Patch, PatchValidationIssue } from "@/types/patch";
 import { PatchOp } from "@/types/ops";
@@ -23,8 +22,7 @@ import styles from "./PatchWorkspaceView.module.css";
 interface PatchWorkspaceViewProps {
   patch: Patch;
   baselineDiff: PatchBaselineDiffState;
-  importInputRef: RefObject<HTMLInputElement | null>;
-  recentProjects: RecentProjectSnapshot[];
+  projectMenu: ProjectMenuModel;
   probeState: PatchProbeEditorState;
   tabs: PatchWorkspaceTabViewModel[];
   activeTabId?: string;
@@ -46,12 +44,6 @@ interface PatchWorkspaceViewProps {
   onRenameTab: (tabId: string, name: string) => void;
   onOpenPreviewPitchPicker: () => void;
   onPreviewNow: () => void;
-  onNewProject: () => void;
-  onExportJson: () => void;
-  onImportJson: () => void;
-  onOpenRecentProject: (projectId: string) => void;
-  onResetToDefaultProject: () => void;
-  onImportFile: (file: File) => void;
   onInstrumentEditorReady: (macroValues: Record<string, number>) => void;
   onSelectNode: (nodeId?: string) => void;
   onSelectMacro: (macroId?: string) => void;
@@ -118,18 +110,7 @@ export function PatchWorkspaceView(props: PatchWorkspaceViewProps) {
     <section className={`${styles.shell} patch-workspace-shell`}>
       <div className={styles.header}>
         <div className={styles.heading}>
-          <ProjectsMenu
-            iconOnly
-            triggerLabel="Projects"
-            importInputRef={props.importInputRef}
-            recentProjects={props.recentProjects}
-            onNewProject={props.onNewProject}
-            onExportJson={props.onExportJson}
-            onImportJson={props.onImportJson}
-            onOpenRecentProject={props.onOpenRecentProject}
-            onResetToDefaultProject={props.onResetToDefaultProject}
-            onImportFile={props.onImportFile}
-          />
+          <ProjectsMenu iconOnly triggerLabel="Projects" {...props.projectMenu} />
           <button
             type="button"
             className={`${styles.backButton} transport-nav-button`}

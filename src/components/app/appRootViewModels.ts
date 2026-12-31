@@ -3,7 +3,8 @@
 import type { RefObject } from "react";
 import type { AudioEngine } from "@/audio/engine";
 import type { ComposerControllerProps } from "@/components/app/ComposerController";
-import type { ComposerProjectMenuProps, ComposerViewProps } from "@/components/app/ComposerView";
+import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
+import type { ComposerViewProps } from "@/components/app/ComposerView";
 import type { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
 import type { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import type { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
@@ -15,8 +16,6 @@ import type { ProjectAssetLibrary } from "@/types/assets";
 import type { Project } from "@/types/music";
 import type { Patch } from "@/types/patch";
 
-type ProjectMenuProps = ComposerProjectMenuProps;
-
 type PatchWorkspaceState = ReturnType<typeof usePatchWorkspaceState>;
 type RecordingState = ReturnType<typeof useRecordingController>;
 type PlaybackState = ReturnType<typeof usePlaybackController>;
@@ -25,6 +24,9 @@ type HardwareNavigationState = ReturnType<typeof useHardwareNavigation>;
 interface UseProjectMenuPropsOptions {
   importInputRef: RefObject<HTMLInputElement | null>;
   recentProjects: RecentProjectSnapshot[];
+  projectName: string;
+  cloneDisabled: boolean;
+  cloneProject: (name: string) => Promise<void>;
   createNewProject: () => Promise<void>;
   exportJson: () => void;
   openRecentProject: (projectId: string) => Promise<void>;
@@ -32,7 +34,7 @@ interface UseProjectMenuPropsOptions {
   importJson: (file: File) => Promise<void>;
 }
 
-export function createProjectMenuProps(options: UseProjectMenuPropsOptions): ProjectMenuProps {
+export function createProjectMenuProps(options: UseProjectMenuPropsOptions): ProjectMenuModel {
   const {
     createNewProject,
     exportJson,
@@ -46,6 +48,11 @@ export function createProjectMenuProps(options: UseProjectMenuPropsOptions): Pro
   return {
     importInputRef,
     recentProjects,
+    projectName: options.projectName,
+    cloneDisabled: options.cloneDisabled,
+    onCloneProject: (name) => {
+      void options.cloneProject(name);
+    },
     onNewProject: () => {
       void createNewProject();
     },
@@ -230,7 +237,7 @@ export function createTrackCanvasActionGroups(options: CreateTrackCanvasActionGr
 
 interface UseComposerControllerPropsOptions {
   clipboard: ComposerControllerProps["clipboard"];
-  projectMenuProps: ProjectMenuProps;
+  projectMenuProps: ProjectMenuModel;
   projectState: ComposerProjectState;
   runtimeState: ComposerRuntimeState;
   runtimeErrorMessage?: string | null;
@@ -388,7 +395,7 @@ interface UsePatchWorkspaceControllerPropsOptions {
   projectAssets: ProjectAssetLibrary;
   playheadBeat: number;
   selectedPatch: Patch;
-  projectMenuProps: ProjectMenuProps;
+  projectMenuProps: ProjectMenuModel;
   validationIssues: UsePatchWorkspaceControllerOptions["validationIssues"];
   selectedPatchHasErrors: boolean;
   patchWorkspace: PatchWorkspaceState;
@@ -408,7 +415,7 @@ export function createPatchWorkspaceControllerProps(
     projectAssets: options.projectAssets,
     playheadBeat: options.playheadBeat,
     selectedPatch: options.selectedPatch,
-    ...options.projectMenuProps,
+    projectMenu: options.projectMenuProps,
     validationIssues: options.validationIssues,
     selectedPatchHasErrors: options.selectedPatchHasErrors,
     patchWorkspace: options.patchWorkspace,

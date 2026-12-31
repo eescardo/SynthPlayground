@@ -682,20 +682,19 @@ function AppRootState({ children }: { children: ReactNode }) {
 
   const pitchPickerTrack = pitchPicker ? project.tracks.find((track) => track.id === pitchPicker.trackId) : undefined;
   const pitchPickerNote = pitchPickerTrack?.notes.find((note) => note.id === pitchPicker?.noteId);
-  const { clearCurrentProject, createNewProject, importJson, openRecentProject, resetToDefaultProject } =
-    useProjectLifecycleActions({
-      project,
-      projectAssets,
-      recentProjects,
-      audioEngineRef,
-      playback,
-      commitProjectChange,
-      resetProjectState,
-      refreshRecentProjects,
-      setSelectedTrackId,
-      setRuntimeError,
-      clearTransientComposerUi
-    });
+  const { clearCurrentProject, ...projectLifecycle } = useProjectLifecycleActions({
+    project,
+    projectAssets,
+    recentProjects,
+    audioEngineRef,
+    playback,
+    commitProjectChange,
+    resetProjectState,
+    refreshRecentProjects,
+    setSelectedTrackId,
+    setRuntimeError,
+    clearTransientComposerUi
+  });
   const workspaceView = pathname.endsWith("/patch-workspace") ? "patch-workspace" : "composer";
   const selectedPitchPreviewNote = useMemo(
     () => (workspaceView === "composer" ? getSingleSelectedTrackNote(project.tracks, selectedContent) : null),
@@ -792,13 +791,12 @@ function AppRootState({ children }: { children: ReactNode }) {
   }
 
   const projectMenuProps = createProjectMenuProps({
+    ...projectLifecycle,
+    projectName: project.name,
+    cloneDisabled: recording.recordingActive,
     importInputRef,
     recentProjects,
-    createNewProject,
-    exportJson,
-    openRecentProject,
-    resetToDefaultProject,
-    importJson
+    exportJson
   });
   const trackCanvasActionGroups = createTrackCanvasActionGroups({
     selectedTrack: {

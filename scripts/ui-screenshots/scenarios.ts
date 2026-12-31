@@ -1,4 +1,5 @@
 export const SCREENSHOT_SCENARIO = {
+  PROJECTS_MENU: "projects-menu",
   MAIN_VIEW: "main-view",
   MIXER_SCROLL: "mixer-scroll",
   MICROTONAL_PITCHES: "microtonal-pitches",

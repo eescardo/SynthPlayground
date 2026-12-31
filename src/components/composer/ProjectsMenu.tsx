@@ -7,7 +7,10 @@ import { useDismissiblePopover } from "@/hooks/useDismissiblePopover";
 import { RecentProjectSnapshot } from "@/lib/persistence";
 import { brandSproutIconSrc } from "@/resources/images";
 
-interface ProjectsMenuProps {
+export interface ProjectMenuModel {
+  projectName: string;
+  cloneDisabled: boolean;
+  onCloneProject: (name: string) => void;
   importInputRef: RefObject<HTMLInputElement | null>;
   recentProjects: RecentProjectSnapshot[];
   onNewProject: () => void;
@@ -16,24 +19,15 @@ interface ProjectsMenuProps {
   onOpenRecentProject: (projectId: string) => void;
   onResetToDefaultProject: () => void;
   onImportFile: (file: File) => void;
+}
+
+interface ProjectsMenuProps extends ProjectMenuModel {
   iconOnly?: boolean;
   triggerLabel?: string;
   className?: string;
 }
 
-export function ProjectsMenu({
-  importInputRef,
-  recentProjects,
-  onNewProject,
-  onExportJson,
-  onImportJson,
-  onOpenRecentProject,
-  onResetToDefaultProject,
-  onImportFile,
-  iconOnly = false,
-  triggerLabel = "Projects",
-  className
-}: ProjectsMenuProps) {
+export function ProjectsMenu({ iconOnly = false, triggerLabel = "Projects", className, ...menu }: ProjectsMenuProps) {
   const [open, setOpen] = useState(false);
 
   const closeProjectsPopover = useCallback(() => {
@@ -71,19 +65,7 @@ export function ProjectsMenu({
           "Projects"
         )}
       </button>
-      {open && (
-        <ProjectsPopover
-          importInputRef={importInputRef}
-          recentProjects={recentProjects}
-          onNewProject={onNewProject}
-          onExportJson={onExportJson}
-          onImportJson={onImportJson}
-          onOpenRecentProject={onOpenRecentProject}
-          onResetToDefaultProject={onResetToDefaultProject}
-          onImportFile={onImportFile}
-          onClose={closeProjectsPopover}
-        />
-      )}
+      {open && <ProjectsPopover {...menu} onClose={closeProjectsPopover} />}
     </div>
   );
 }

@@ -102,6 +102,23 @@ export const SCREENSHOT_SCENARIO_DEFINITIONS: Record<ScreenshotScenario, Screens
       }
     }
   },
+  [SCREENSHOT_SCENARIO.PROJECTS_MENU]: {
+    name: SCREENSHOT_SCENARIO.PROJECTS_MENU,
+    description: "Projects menu and the clone prompt when available",
+    capture: async (page, outputPath) => {
+      await openApp(page);
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      const menu = page.locator(".projects-popover");
+      await expect(menu).toBeVisible();
+      await savePageScreenshot(page, outputPath);
+      const clone = menu.getByRole("button", { name: "Clone", exact: true });
+      if (await clone.isVisible()) {
+        await clone.click();
+        await expect(menu.getByRole("textbox")).toBeFocused();
+        await savePageScreenshot(page, outputPath.replace(/\.png$/, "-clone.png"));
+      }
+    }
+  },
   [SCREENSHOT_SCENARIO.MAIN_VIEW]: {
     name: SCREENSHOT_SCENARIO.MAIN_VIEW,
     description: "Full main composition view",

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createClearedProject,
+  createClonedProject,
   createNamedEmptyProject,
   createProjectFromDefaultTemplate,
   createProjectSnapshot,
@@ -93,6 +94,15 @@ describe("projectLifecycle", () => {
     expect(project.name).toBe("New Project 3");
     expect(project.updatedAt).toBe(1234);
     expect(project.tracks).toHaveLength(1);
+  });
+
+  it("gives the copy a new identity and timestamps while preserving composition and workspace data", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1234);
+    const original = createProject();
+    const copy = createClonedProject(original, "  Alternate  ");
+    expect(copy.id).not.toBe(original.id);
+    expect(copy).toEqual({ ...original, id: copy.id, name: "Alternate", createdAt: 1234, updatedAt: 1234 });
+    expect(original).toEqual(createProject());
   });
 
   it("clears a project while preserving identity and name", () => {
