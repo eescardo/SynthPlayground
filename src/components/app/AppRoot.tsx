@@ -9,7 +9,6 @@ import {
   createComposerPrimaryActions,
   createComposerControllerProps,
   createComposerTimelineActions,
-  createPatchWorkspaceControllerProps,
   createTrackCanvasActionGroups
 } from "@/components/app/appRootViewModels";
 import { useProjectMenu } from "@/components/composer/useProjectMenu";
@@ -30,10 +29,9 @@ import { getSingleSelectedTrackNote } from "@/lib/composerKeyboardNavigation";
 import { compilePatchPlan, validatePatch } from "@/lib/patch/validation";
 import { renameProjectInProject } from "@/lib/projectManagement";
 import { useAppPresetUpdates } from "@/hooks/app/useAppPresetUpdates";
-import { saveActiveProjectAssets } from "@/lib/persistence";
 import { exportProjectToJson } from "@/lib/projectSerde";
 import { createSproutError, reportSproutErrorToConsole, toError } from "@/lib/sproutErrors";
-import { buildMissingSampleAssetIssues, upsertSamplePlayerAssetData } from "@/lib/sampleAssetLibrary";
+import { buildMissingSampleAssetIssues } from "@/lib/sampleAssetLibrary";
 import { useNoteEditor } from "@/hooks/useNoteEditor";
 import { useLoopSettings } from "@/hooks/useLoopSettings";
 import { useExplodeSelectionDialog } from "@/hooks/useExplodeSelectionDialog";
@@ -56,11 +54,11 @@ import { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
 import { useHardwareNavigationPreview } from "@/hooks/useHardwareNavigationPreview";
 import { useAppBootstrap, useProjectAutosave } from "@/hooks/app/useAppBootstrap";
 import { useWasmReadiness } from "@/hooks/app/useWasmReadiness";
-import { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
+import { usePatchFiles } from "@/hooks/patch/usePatchFiles";
+import type { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
 import { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import { useTrackMacroAutomationActions } from "@/hooks/tracks/useTrackMacroAutomationActions";
 import { useTrackHostAutomationActions } from "@/hooks/tracks/useTrackHostAutomationActions";
-import { SamplePlayerAssetData } from "@/types/assets";
 import { PatchValidationIssue } from "@/types/patch";
 import { useAppProjectHistory } from "@/hooks/app/useAppProjectHistory";
 import { useAppProjectChanges } from "@/hooks/app/useAppProjectChanges";
@@ -203,16 +201,6 @@ function AppRootState({ children }: { children: ReactNode }) {
 
   const { presetUpdateSummary, showPresetUpdatePrompt, dismissPresetUpdatePrompt, updateAllPresetUpdates } =
     useAppPresetUpdates({ project, ready, commitProjectChange });
-
-  const upsertWorkspaceSamplePlayerAssetData = useCallback(
-    async (sampleData: SamplePlayerAssetData, existingAssetId?: string | null) => {
-      const nextState = upsertSamplePlayerAssetData(projectAssets, sampleData, existingAssetId);
-      setProjectAssets(nextState.assets);
-      await saveActiveProjectAssets(nextState.assets);
-      return nextState.assetId;
-    },
-    [projectAssets, setProjectAssets]
-  );
 
   const patchWorkspace = usePatchWorkspaceState({
     project,
@@ -801,6 +789,15 @@ function AppRootState({ children }: { children: ReactNode }) {
     recentProjects,
     exportJson
   });
+  const patchFiles = usePatchFiles({
+    assets: projectAssets,
+    setProjectAssets,
+    patches: project.patches,
+    workspace: patchWorkspace,
+    commitProjectChange,
+    setRuntimeError
+  });
+
   if (!ready || !selectedTrack || !selectedPatch) return <main className="loading">Loading...</main>;
   const trackCanvasActionGroups = createTrackCanvasActionGroups({
     selectedTrack: {
@@ -942,22 +939,15 @@ function AppRootState({ children }: { children: ReactNode }) {
     ...trackCanvasActionGroups
   });
 
-  const patchWorkspaceControllerProps: UsePatchWorkspaceControllerOptions = createPatchWorkspaceControllerProps({
+  const patchWorkspaceControllerProps: UsePatchWorkspaceControllerOptions = {
     project,
-    projectAssets,
     playheadBeat,
-    selectedPatch,
-    projectMenuProps,
-    validationIssues,
-    selectedPatchHasErrors,
+    projectMenu: projectMenuProps,
     patchWorkspace,
+    patchFiles,
     runtimeErrorMessage: runtimeErrorDisplayMessage,
-    onWriteClipboardPayload: writeClipboardPayload,
-    onUpsertSamplePlayerAssetData: upsertWorkspaceSamplePlayerAssetData,
-    commitProjectChange,
-    setProjectAssets,
-    setRuntimeError
-  });
+    onWriteClipboardPayload: writeClipboardPayload
+  };
 
   const contextValue: AppRootContextValue = {
     composerControllerProps,

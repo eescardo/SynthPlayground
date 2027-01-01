@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import {
   ProjectWorkspaceProviderProps,
   ProjectWorkspaceTransportContextValue
@@ -8,63 +8,24 @@ import {
   PatchWorkspaceSampleAssetsContextValue
 } from "@/components/patch/PatchWorkspaceContext";
 import { PatchWorkspaceView } from "@/components/app/PatchWorkspaceView";
-import { downloadJsonFile } from "@/lib/browserDownloads";
 import { NoteClipboardPayload } from "@/lib/clipboard";
-import { createId } from "@/lib/ids";
 import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
-import { saveActiveProjectAssets } from "@/lib/persistence";
-import { exportPatchToJson, importPatchBundleFromJson } from "@/lib/patch/serde";
 import { isPatchRemovable } from "@/lib/patch/source";
-import { createImportedWorkspacePatch } from "@/hooks/patch/patchWorkspacePatchHelpers";
-import { mergeImportedPatchAssets } from "@/lib/sampleAssetLibrary";
 import { MAX_PATCH_WORKSPACE_TABS } from "@/hooks/patch/patchWorkspaceStateUtils";
 import { buildPatchDiff } from "@/lib/patch/diff";
-import { createSproutError, SproutErrorSetter, toError } from "@/lib/sproutErrors";
-import { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
-import { ProjectAssetLibrary, SamplePlayerAssetData } from "@/types/assets";
+import type { usePatchFiles } from "@/hooks/patch/usePatchFiles";
+import type { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import { Project } from "@/types/music";
-import { PatchValidationIssue, Patch } from "@/types/patch";
-
-type CommitProjectChange = (
-  updater: (current: Project) => Project,
-  options?: { actionKey?: string; coalesce?: boolean; skipHistory?: boolean }
-) => void;
 
 export interface UsePatchWorkspaceControllerOptions {
   project: Project;
-  projectAssets: ProjectAssetLibrary;
   playheadBeat: number;
   projectMenu: ProjectMenuModel;
-  selectedPatch: Patch;
-  runtimeErrorMessage?: string | null;
-  validationIssues: PatchValidationIssue[];
-  selectedPatchHasErrors: boolean;
   patchWorkspace: ReturnType<typeof usePatchWorkspaceState>;
+  patchFiles: ReturnType<typeof usePatchFiles>;
+  runtimeErrorMessage?: string | null;
   onWriteClipboardPayload?: (payload: NoteClipboardPayload) => Promise<void>;
-  onUpsertSamplePlayerAssetData: (
-    sampleData: SamplePlayerAssetData,
-    existingAssetId?: string | null
-  ) => Promise<string>;
-  commitProjectChange: CommitProjectChange;
-  setProjectAssets: Dispatch<SetStateAction<ProjectAssetLibrary>>;
-  setRuntimeError: SproutErrorSetter;
 }
-
-const createAvailablePatchName = (existingNames: string[], baseName: string) => {
-  const normalizedReservedNames = new Set(
-    existingNames.map((name) => name.trim().toLocaleLowerCase()).filter((name) => name.length > 0)
-  );
-
-  if (!normalizedReservedNames.has(baseName.toLocaleLowerCase())) {
-    return baseName;
-  }
-
-  let suffix = 2;
-  while (normalizedReservedNames.has(`${baseName} ${suffix}`.toLocaleLowerCase())) {
-    suffix += 1;
-  }
-  return `${baseName} ${suffix}`;
-};
 
 export function usePatchWorkspaceController(options: UsePatchWorkspaceControllerOptions): {
   clipboard: ProjectWorkspaceProviderProps["clipboard"];
@@ -74,76 +35,16 @@ export function usePatchWorkspaceController(options: UsePatchWorkspaceController
   viewProps: React.ComponentProps<typeof PatchWorkspaceView>;
 } {
   const {
-    commitProjectChange,
     projectMenu,
-    onUpsertSamplePlayerAssetData,
     onWriteClipboardPayload,
     patchWorkspace,
+    patchFiles,
     playheadBeat,
     project,
-    projectAssets,
-    runtimeErrorMessage,
-    selectedPatch,
-    selectedPatchHasErrors,
-    setProjectAssets,
-    setRuntimeError,
-    validationIssues
+    runtimeErrorMessage
   } = options;
-
-  const exportSelectedPatchJson = useCallback(() => {
-    downloadJsonFile(
-      exportPatchToJson(selectedPatch, projectAssets),
-      `${selectedPatch.name.replace(/\s+/g, "_").toLowerCase()}.patch.json`
-    );
-  }, [projectAssets, selectedPatch]);
-
-  const importPatchJson = useCallback(
-    async (file: File) => {
-      try {
-        const importedBundle = importPatchBundleFromJson(await file.text());
-        const merged = mergeImportedPatchAssets(importedBundle.patch, importedBundle.assets, projectAssets);
-        const importedPatch = createImportedWorkspacePatch(merged.patch);
-        const nextPatchId = project.patches.some((patch) => patch.id === importedPatch.id)
-          ? createId("patch")
-          : importedPatch.id;
-        const nextPatchName = createAvailablePatchName(
-          project.patches.map((patch) => patch.name),
-          importedPatch.name
-        );
-        const nextPatch = {
-          ...importedPatch,
-          id: nextPatchId,
-          name: nextPatchName
-        };
-
-        setProjectAssets(merged.assets);
-        await saveActiveProjectAssets(merged.assets);
-        commitProjectChange(
-          (current) => ({
-            ...current,
-            patches: [...current.patches, nextPatch]
-          }),
-          { actionKey: `patch:import:${nextPatch.id}` }
-        );
-        patchWorkspace.selectPatchInWorkspace(nextPatch.id);
-        setRuntimeError(null);
-      } catch (error) {
-        const cause = toError(error);
-        setRuntimeError(
-          createSproutError({
-            source: "patch_workspace",
-            code: "import_patch_failed",
-            severity: "error",
-            message: cause.message,
-            error: cause,
-            details: { phase: "import_patch" }
-          })
-        );
-      }
-    },
-    [commitProjectChange, patchWorkspace, project.patches, projectAssets, setProjectAssets, setRuntimeError]
-  );
-
+  const { selectedPatch, selectedPatchHasErrors, validationIssues } = patchWorkspace;
+  const { exportPatchJson, importPatchFile, sampleAssets } = patchFiles;
   const canRemovePatch = isPatchRemovable(selectedPatch);
 
   const transport = useMemo<ProjectWorkspaceTransportContextValue>(
@@ -156,21 +57,6 @@ export function usePatchWorkspaceController(options: UsePatchWorkspaceController
     [project.global.gridBeats, playheadBeat, project.global.meter, project.global.tempo]
   );
 
-  const sampleAssets = useMemo<PatchWorkspaceSampleAssetsContextValue>(
-    () => ({
-      assets: projectAssets,
-      upsertSamplePlayerAssetData: onUpsertSamplePlayerAssetData
-    }),
-    [onUpsertSamplePlayerAssetData, projectAssets]
-  );
-
-  const importPatchFile = useCallback(
-    (file: File) => {
-      void importPatchJson(file);
-    },
-    [importPatchJson]
-  );
-
   const instrument = useMemo<PatchWorkspaceInstrumentContextValue>(
     () => ({
       patches: project.patches,
@@ -179,14 +65,14 @@ export function usePatchWorkspaceController(options: UsePatchWorkspaceController
       selectPatch: patchWorkspace.selectPatchInWorkspace,
       duplicatePatch: patchWorkspace.duplicateSelectedPatchInWorkspace,
       duplicatePatchToNewTab: patchWorkspace.duplicateSelectedPatchToNewTab,
-      exportPatchJson: exportSelectedPatchJson,
+      exportPatchJson,
       importPatchFile,
       updatePreset: patchWorkspace.updatePresetToLatest,
       requestRemovePatch: patchWorkspace.requestRemoveSelectedPatch
     }),
     [
       canRemovePatch,
-      exportSelectedPatchJson,
+      exportPatchJson,
       importPatchFile,
       patchWorkspace.duplicateSelectedPatchInWorkspace,
       patchWorkspace.duplicateSelectedPatchToNewTab,
