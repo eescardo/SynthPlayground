@@ -143,10 +143,9 @@ function AppRootState({ children }: { children: ReactNode }) {
   const recordingStopSessionRef = useRef<(finalBeat?: number) => void>(() => {});
   const recordingHandleBeatRef = useRef<(beat: number) => void>(() => {});
   const keepSelectionPopoverCollapsedRef = useRef(false);
-  const audioProject = useMemo(() => toAudioProject(project), [project]);
   const renderProject = useMemo(
-    () => ({ project: audioProject, runtimeAssets: projectAssets }),
-    [audioProject, projectAssets]
+    () => ({ project: toAudioProject(project), runtimeAssets: projectAssets }),
+    [project, projectAssets]
   );
   const {
     noteClipboardPayload,
@@ -638,6 +637,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     confirmRemovePatch,
     updateTrackPatch,
     toggleTrackMute,
+    toggleTrackSolo,
     changeTrackMacro,
     previewPlacedNote,
     moveTrack
@@ -814,6 +814,7 @@ function AppRootState({ children }: { children: ReactNode }) {
       onRenameTrack: renameTrack,
       onMoveTrack: moveTrack,
       onToggleTrackMute: toggleTrackMute,
+      onToggleTrackSolo: toggleTrackSolo,
       onSetTrackVolume: setTrackVolume,
       onSetTrackPan: setTrackPan,
       onPreviewTrackVolume: previewTrackVolume,

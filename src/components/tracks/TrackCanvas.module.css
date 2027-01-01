@@ -46,6 +46,7 @@
 }
 
 .headerOverlays {
+  --track-name-width: 96px;
   position: sticky;
   left: 0;
   width: var(--track-header-width);
@@ -222,6 +223,11 @@
   cursor: pointer;
 }
 
+.volumeButton[data-silenced-by-solo="true"] {
+  opacity: 0.55;
+}
+
+.soloButton,
 .panButton {
   position: absolute;
   left: 149px;
@@ -244,10 +250,26 @@
   cursor: pointer;
 }
 
+.soloButton {
+  left: 108px;
+  border-radius: 5px;
+  font:
+    bold 12px/1 "Trebuchet MS",
+    sans-serif;
+}
+
+.soloButton:hover,
+.soloButton:focus-visible,
 .panButton:hover,
 .panButton:focus-visible {
   border-color: rgba(206, 232, 255, 0.62);
   background: rgba(42, 69, 94, 0.86);
+}
+
+.soloButton[aria-pressed="true"] {
+  background: #ffcf63;
+  border-color: #ffe1a0;
+  color: #192433;
 }
 
 .panButton_left,
@@ -337,7 +359,7 @@
 .trackNameButton {
   position: absolute;
   left: 10px;
-  width: 108px;
+  width: var(--track-name-width);
   height: 22px;
   pointer-events: auto;
   z-index: 2;

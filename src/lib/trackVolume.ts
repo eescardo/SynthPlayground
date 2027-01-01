@@ -1,3 +1,6 @@
+import { clamp } from "@/lib/numeric";
+import type { Track } from "@/types/music";
+
 export const TRACK_VOLUME_MIN = 0;
 export const TRACK_VOLUME_DEFAULT = 1;
 export const TRACK_VOLUME_MAX = 2;
@@ -12,6 +15,11 @@ export const TRACK_VOLUME_MAX_LABEL = `${TRACK_VOLUME_MAX * TRACK_VOLUME_PERCENT
 export const clampTrackVolume = (volume: number): number => clamp(volume, TRACK_VOLUME_MIN, TRACK_VOLUME_MAX);
 
 export const isTrackVolumeMuted = (volume: number): boolean => volume <= TRACK_VOLUME_MIN;
+
+export const hasSolo = (tracks: readonly Track[]) => tracks.some((track) => track.solo);
+
+// Solo temporarily overrides the mix, including a manual mute on a soloed track.
+export const isPlaybackMuted = (track: Track, soloActive: boolean) => (soloActive ? !track.solo : Boolean(track.mute));
 
 export const trackVolumeToPercent = (volume: number): number =>
   (clampTrackVolume(volume) / TRACK_VOLUME_MAX) * TRACK_VOLUME_ARIA_MAX;
@@ -28,4 +36,3 @@ export const trackVolumeFromClientY = (clientY: number, element: HTMLElement): n
   const normalized = 1 - (clientY - rect.top) / rect.height;
   return clampTrackVolume(normalized * TRACK_VOLUME_MAX);
 };
-import { clamp } from "@/lib/numeric";

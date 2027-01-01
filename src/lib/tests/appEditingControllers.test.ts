@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { toAudioProject } from "@/audio/audioProject";
 import { createTrackEditingActions } from "../appTrackEditing";
 import { createPatchLifecycleActions } from "../appPatchLifecycle";
 import { createTrackAudioActions } from "../appTrackAudio";
@@ -140,6 +141,61 @@ describe("patch lifecycle controller", () => {
 });
 
 describe("track audio controller", () => {
+  test("solo overrides manual mutes without overwriting the mix or raising zero levels", () => {
+    const project = createDefaultProject();
+    project.tracks = project.tracks.slice(0, 3);
+    const [first, second, third] = project.tracks;
+    first.mute = true;
+    first.volume = 0.42;
+    second.mute = false;
+    second.volume = 0;
+    third.mute = false;
+    const state = setup(project);
+    const { toggleTrackSolo } = createTrackAudioActions({
+      ...state,
+      getAudioEngine: () => null,
+      previewPatchById: vi.fn()
+    });
+    const mix = () => toAudioProject(state.current()).tracks.map(({ mute, volume }) => [mute, volume]);
+    const original = mix();
+    toggleTrackSolo(first.id);
+    expect(mix()).toEqual([
+      [false, 0.42],
+      [true, 0],
+      [true, third.volume]
+    ]);
+    toggleTrackSolo(second.id);
+    expect(mix()).toEqual([
+      [false, 0.42],
+      [false, 0],
+      [true, third.volume]
+    ]);
+    toggleTrackSolo(first.id);
+    expect(mix()).toEqual([
+      [true, 0.42],
+      [false, 0],
+      [true, third.volume]
+    ]);
+    toggleTrackSolo(second.id);
+    expect(mix()).toEqual(original);
+    expect(state.current().tracks).toEqual(project.tracks);
+    expect(state.commitProjectChange).toHaveBeenCalledTimes(4);
+  });
+
+  test("manual mute edits during Solo affect the restored mix only", () => {
+    const state = setup();
+    const [solo, other] = state.project.tracks;
+    solo.solo = true;
+    other.mute = true;
+    const engine = { setTrackMuted: vi.fn(), setMacroValue: vi.fn(), previewNote: vi.fn() };
+    const actions = createTrackAudioActions({ ...state, getAudioEngine: () => engine, previewPatchById: vi.fn() });
+    actions.toggleTrackMute(other.id);
+    expect(engine.setTrackMuted).not.toHaveBeenCalled();
+    expect(toAudioProject(state.current()).tracks[1].mute).toBe(true);
+    actions.toggleTrackSolo(solo.id);
+    expect(toAudioProject(state.current()).tracks[1].mute).toBe(false);
+  });
+
   test("mute and macro edits synchronize audio, commits, and final-value preview", () => {
     const state = setup();
     const engine = {

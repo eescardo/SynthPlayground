@@ -37,6 +37,7 @@ export interface TrackCanvasTrackActions {
   onMoveTrack: (trackId: string, targetTrackId: string, position: "before" | "after") => void;
   onRenameTrack: (trackId: string, name: string) => void;
   onToggleTrackMute: (trackId: string) => void;
+  onToggleTrackSolo: (trackId: string) => void;
   onSetTrackVolume: (trackId: string, volume: number, options?: { commit?: boolean }) => void;
   onPreviewTrackVolume: (trackId: string, volume: number) => void;
   onBindTrackVolumeToAutomation: (trackId: string, initialValue: number) => void;

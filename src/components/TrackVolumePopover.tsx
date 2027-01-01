@@ -11,8 +11,8 @@ import styles from "./TrackPopovers.module.css";
 
 interface TrackVolumePopoverProps {
   trackName: string;
-  effectiveVolume: number;
-  rememberedVolume: number;
+  volume: number;
+  soloActive: boolean;
   muted: boolean;
   automated: boolean;
   top: string;
@@ -25,6 +25,8 @@ interface TrackVolumePopoverProps {
 }
 
 export function TrackVolumePopover(props: TrackVolumePopoverProps) {
+  const faderMuted = props.muted && !props.soloActive;
+  const effectiveVolume = faderMuted ? 0 : props.volume;
   const automationTitle = props.automated
     ? "Automated in timeline. Click to revert to fixed value"
     : "Click to automate in timeline";
@@ -38,13 +40,18 @@ export function TrackVolumePopover(props: TrackVolumePopoverProps) {
       onMouseLeave={props.onMouseLeave}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <span className={styles.volumePopoverLabel}>{trackVolumeToPercentLabel(props.effectiveVolume)}</span>
+      <span className={styles.volumePopoverLabel}>{trackVolumeToPercentLabel(effectiveVolume)}</span>
+      {props.soloActive && (
+        <span className={styles.volumePopoverLabel} role="status">
+          {props.muted ? "Mix muted" : "Mix on"}
+        </span>
+      )}
       <div className={styles.volumeBody}>
         <TrackVolumeSlider
           trackName={props.trackName}
-          effectiveVolume={props.effectiveVolume}
-          rememberedVolume={props.rememberedVolume}
-          muted={props.muted}
+          effectiveVolume={effectiveVolume}
+          rememberedVolume={props.volume}
+          muted={faderMuted}
           disabled={props.automated}
           onVolumeChange={props.onVolumeChange}
         />

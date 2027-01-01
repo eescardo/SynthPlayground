@@ -4,6 +4,15 @@ import { getTrackMuteForVolumeChange } from "@/hooks/useProjectAudioActions";
 import { createDefaultProject } from "@/lib/patch/presets";
 
 describe("project audio actions", () => {
+  it("keeps a fader edit from unmuting a non-soloed track during playback", () => {
+    const project = createDefaultProject();
+    project.tracks[0].solo = true;
+    const other = project.tracks[1];
+    other.mute = true;
+    expect(getTrackMuteForVolumeChange(project, other.id, 0.8)).toBeNull();
+    expect(getTrackMuteForVolumeChange(project, project.tracks[0].id, 0)).toBeNull();
+  });
+
   it("detects volume changes that should unmute a muted track", () => {
     const project = createDefaultProject();
     const track = project.tracks[0];

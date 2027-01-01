@@ -128,10 +128,17 @@ export const SCREENSHOT_SCENARIO_DEFINITIONS: Record<ScreenshotScenario, Screens
   },
   [SCREENSHOT_SCENARIO.MAIN_VIEW]: {
     name: SCREENSHOT_SCENARIO.MAIN_VIEW,
-    description: "Full main composition view",
+    description: "Full composer and track headers with Solo active",
     capture: async (page, outputPath) => {
       await openApp(page);
       await savePageScreenshot(page, outputPath);
+      // The comparison base may predate Solo.
+      const solo = page.locator('[data-track-chrome="solo-button"]').nth(1);
+      if (await solo.isVisible()) {
+        await solo.click();
+        await expect(solo).toHaveAttribute("aria-pressed", "true");
+        await savePageScreenshot(page, outputPath.replace(/\.png$/, "-solo.png"));
+      }
     }
   },
   [SCREENSHOT_SCENARIO.MICROTONAL_PITCHES]: {
