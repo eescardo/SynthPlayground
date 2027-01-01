@@ -5,13 +5,12 @@ import type { AudioEngine } from "@/audio/engine";
 import type { ComposerControllerProps } from "@/components/app/ComposerController";
 import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
 import type { ComposerViewProps } from "@/components/app/ComposerView";
-import type { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
+import type { CommitProjectChange } from "@/lib/projectChanges";
 import type { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import type { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
 import type { usePlaybackController } from "@/hooks/usePlaybackController";
 import type { useRecordingController } from "@/hooks/useRecordingController";
 import { isPatchRemovable } from "@/lib/patch/source";
-import type { ProjectAssetLibrary } from "@/types/assets";
 import type { Project } from "@/types/music";
 import type { Patch } from "@/types/patch";
 
@@ -340,46 +339,8 @@ export function createComposerControllerProps(options: UseComposerControllerProp
   };
 }
 
-interface UsePatchWorkspaceControllerPropsOptions {
-  project: Project;
-  projectAssets: ProjectAssetLibrary;
-  playheadBeat: number;
-  selectedPatch: Patch;
-  projectMenuProps: ProjectMenuModel;
-  validationIssues: UsePatchWorkspaceControllerOptions["validationIssues"];
-  selectedPatchHasErrors: boolean;
-  patchWorkspace: PatchWorkspaceState;
-  runtimeErrorMessage?: string | null;
-  onWriteClipboardPayload: UsePatchWorkspaceControllerOptions["onWriteClipboardPayload"];
-  onUpsertSamplePlayerAssetData: UsePatchWorkspaceControllerOptions["onUpsertSamplePlayerAssetData"];
-  commitProjectChange: UsePatchWorkspaceControllerOptions["commitProjectChange"];
-  setProjectAssets: UsePatchWorkspaceControllerOptions["setProjectAssets"];
-  setRuntimeError: UsePatchWorkspaceControllerOptions["setRuntimeError"];
-}
-
-export function createPatchWorkspaceControllerProps(
-  options: UsePatchWorkspaceControllerPropsOptions
-): UsePatchWorkspaceControllerOptions {
-  return {
-    project: options.project,
-    projectAssets: options.projectAssets,
-    playheadBeat: options.playheadBeat,
-    selectedPatch: options.selectedPatch,
-    projectMenu: options.projectMenuProps,
-    validationIssues: options.validationIssues,
-    selectedPatchHasErrors: options.selectedPatchHasErrors,
-    patchWorkspace: options.patchWorkspace,
-    runtimeErrorMessage: options.runtimeErrorMessage,
-    onWriteClipboardPayload: options.onWriteClipboardPayload,
-    onUpsertSamplePlayerAssetData: options.onUpsertSamplePlayerAssetData,
-    commitProjectChange: options.commitProjectChange,
-    setProjectAssets: options.setProjectAssets,
-    setRuntimeError: options.setRuntimeError
-  };
-}
-
 interface ProjectCommitActionsOptions {
-  commitProjectChange: UsePatchWorkspaceControllerOptions["commitProjectChange"];
+  commitProjectChange: CommitProjectChange;
 }
 
 export function createProjectGlobalCommitActions({ commitProjectChange }: ProjectCommitActionsOptions) {

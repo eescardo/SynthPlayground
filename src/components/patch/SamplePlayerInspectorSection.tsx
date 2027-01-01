@@ -3,9 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildSampleWaveformPeaks,
-  createSamplePlayerAssetData,
-  decodeSamplePlayerFile,
-  decodeSamplePlayerUrl,
   formatSampleDuration,
   previewSampleAsset,
   resolveSamplePitchAnalysisSamples,
@@ -31,7 +28,7 @@ type SamplePlayerStatus = {
 
 export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSectionProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { assets, upsertSamplePlayerAssetData } = usePatchWorkspaceSampleAssets();
+  const { assets, importSample } = usePatchWorkspaceSampleAssets();
   const sampleAssetId = typeof props.node.params.sampleAssetId === "string" ? props.node.params.sampleAssetId : "";
   const sampleAsset = sampleAssetId ? assets.samplePlayerById[sampleAssetId] : undefined;
   const sampleAssetMissing = Boolean(sampleAssetId) && !sampleAsset;
@@ -75,47 +72,26 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
   const pitchSemis = typeof props.node.params.pitchSemis === "number" ? props.node.params.pitchSemis : 0;
   const rootPitch = samplePlayerPitchSemisToRootPitch(pitchSemis);
 
-  const storeSample = async (sampleData: ReturnType<typeof createSamplePlayerAssetData>) => {
-    const nextAssetId = await upsertSamplePlayerAssetData(sampleData);
-    props.onApplyOp({
-      type: "setParams",
-      nodeId: props.node.id,
-      values: {
-        sampleAssetId: nextAssetId,
-        start: 0,
-        end: 1
-      }
-    });
-  };
-
-  const importFile = async (file: File) => {
-    setLoading(true);
-    setStatus({ tone: "info", message: "Importing sample..." });
-    try {
-      const decoded = await decodeSamplePlayerFile(file);
-      await storeSample(createSamplePlayerAssetData(decoded));
-      setStatus({ tone: "success", message: `Loaded ${decoded.name}` });
-    } catch (error) {
-      setStatus({ tone: "error", message: formatSamplePlayerError(error, file.name) });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const importUrl = async () => {
-    const nextUrl = sourceUrl.trim();
-    if (!nextUrl) {
+  const loadSample = async (source: File | string) => {
+    if (!source) {
       setStatus({ tone: "error", message: "Enter a sample URL first." });
       return;
     }
     setLoading(true);
-    setStatus({ tone: "info", message: "Fetching sample..." });
+    setStatus({ tone: "info", message: typeof source === "string" ? "Fetching sample..." : "Importing sample..." });
     try {
-      const decoded = await decodeSamplePlayerUrl(nextUrl);
-      await storeSample(createSamplePlayerAssetData(decoded));
-      setStatus({ tone: "success", message: `Loaded ${decoded.name}` });
+      const { assetId, name } = await importSample(source);
+      props.onApplyOp({
+        type: "setParams",
+        nodeId: props.node.id,
+        values: { sampleAssetId: assetId, start: 0, end: 1 }
+      });
+      setStatus({ tone: "success", message: `Loaded ${name}` });
     } catch (error) {
-      setStatus({ tone: "error", message: formatSamplePlayerError(error, nextUrl) });
+      setStatus({
+        tone: "error",
+        message: formatSamplePlayerError(error, typeof source === "string" ? source : source.name)
+      });
     } finally {
       setLoading(false);
     }
@@ -165,7 +141,11 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
                 : "Load from a URL or import a local file. The decoded sample is stored inside this patch."}
           </div>
         </div>
-        <button type="button" disabled={props.structureLocked || loading} onClick={importUrl}>
+        <button
+          type="button"
+          disabled={props.structureLocked || loading}
+          onClick={() => void loadSample(sourceUrl.trim())}
+        >
           Load URL
         </button>
       </div>
@@ -187,7 +167,7 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) {
-                void importFile(file);
+                void loadSample(file);
               }
               event.currentTarget.value = "";
             }}

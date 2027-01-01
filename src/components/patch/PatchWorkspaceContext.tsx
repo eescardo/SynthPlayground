@@ -1,13 +1,10 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import { ProjectAssetLibrary, SamplePlayerAssetData } from "@/types/assets";
+import type { usePatchFiles } from "@/hooks/patch/usePatchFiles";
 import { Patch } from "@/types/patch";
 
-export interface PatchWorkspaceSampleAssetsContextValue {
-  assets: ProjectAssetLibrary;
-  upsertSamplePlayerAssetData: (sampleData: SamplePlayerAssetData, existingAssetId?: string | null) => Promise<string>;
-}
+export type PatchWorkspaceSampleAssetsContextValue = ReturnType<typeof usePatchFiles>["sampleAssets"];
 
 export interface PatchWorkspaceInstrumentContextValue {
   patches: Patch[];
@@ -28,10 +25,7 @@ export interface PatchWorkspaceProviderProps {
   children: React.ReactNode;
 }
 
-const PatchWorkspaceSampleAssetsContext = createContext<PatchWorkspaceSampleAssetsContextValue>({
-  assets: { samplePlayerById: {} },
-  upsertSamplePlayerAssetData: async () => ""
-});
+const PatchWorkspaceSampleAssetsContext = createContext<PatchWorkspaceSampleAssetsContextValue | null>(null);
 const PatchWorkspaceInstrumentContext = createContext<PatchWorkspaceInstrumentContextValue>({
   patches: [],
   canRemovePatch: false,
@@ -56,7 +50,9 @@ export function PatchWorkspaceProvider(props: PatchWorkspaceProviderProps) {
 }
 
 export function usePatchWorkspaceSampleAssets() {
-  return useContext(PatchWorkspaceSampleAssetsContext);
+  const value = useContext(PatchWorkspaceSampleAssetsContext);
+  if (!value) throw new Error("Sample assets require a PatchWorkspaceProvider.");
+  return value;
 }
 
 export function usePatchWorkspaceInstrument() {

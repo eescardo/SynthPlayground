@@ -18,7 +18,7 @@ The patch editor is split into a few layers:
 
 The general flow is:
 
-1. `AppRoot` owns project-level app state and instantiates `usePatchWorkspaceState`.
+1. `AppRoot` owns project state and calls `usePatchWorkspaceState` for editing and `usePatchFiles` for patch import, patch export, and sample import.
 2. `PatchWorkspaceController` and `usePatchWorkspaceController` assemble patch-workspace view props plus patch-specific provider values.
 3. `ProjectWorkspaceProvider` supplies shared workspace concerns like transport and clipboard.
 4. `PatchWorkspaceProvider` augments that shared layer with patch-specific sample-asset and instrument contexts.
@@ -39,7 +39,9 @@ The general flow is:
 - sample assets
 - instrument actions/state
 
-All of these are memoized independently in `usePatchWorkspaceController` so consumers only rerender when their specific workspace dependency changes.
+`usePatchFiles` memoizes the sample assets and their import action.
+`usePatchWorkspaceController` passes that value and the clipboard callback through unchanged.
+It memoizes transport and instrument actions separately so playhead updates can reuse the instrument and sample contexts.
 
 ## Responsibilities
 
