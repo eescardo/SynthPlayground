@@ -104,7 +104,7 @@ export function usePlaybackController(args: UsePlaybackControllerArgs) {
 
   const beginPlaybackAtBeat = useCallback(
     async (cueBeat: number, options?: AudioEnginePlayOptions) => {
-      playbackStartAttemptRef.current += 1;
+      const attempt = ++playbackStartAttemptRef.current;
       const clampedCueBeat = Math.min(Math.max(0, cueBeat), playbackEndBeatRef.current);
       userCueBeatRef.current = clampedCueBeat;
       setPlayheadBeat(clampedCueBeat);
@@ -118,6 +118,7 @@ export function usePlaybackController(args: UsePlaybackControllerArgs) {
       audioEngineRef.current.setRuntimeErrorListener(setRuntimeError);
       audioEngineRef.current.syncProjectSnapshot(renderProject, { syncToWorklet: true });
       await audioEngineRef.current.play(clampedCueBeat, { recordingTrackId: options?.recordingTrackId ?? null });
+      if (attempt !== playbackStartAttemptRef.current) return;
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
       }

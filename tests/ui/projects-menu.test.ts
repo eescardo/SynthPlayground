@@ -408,7 +408,7 @@ test("an aborted clone leaves a full Recents list intact after reload", async ()
   );
 }, 120_000);
 
-test("a failed clone preserves an unsubmitted sample URL", async () => {
+test("a failed switch disables imports while pending and preserves an unsubmitted sample URL", async () => {
   const { project } = createSamplePlayerCaptureProject();
   project.patches[0].nodes[0].params.sampleAssetId = "";
   await withSeededComposerPage(
@@ -418,6 +418,20 @@ test("a failed clone preserves an unsubmitted sample URL", async () => {
       const input = page.locator('input[type="url"]');
       const draft = "https://example.com/draft.wav";
       await input.fill(draft);
+      await abortNextSwitch(page);
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      const imports = ["Import JSON", "Load URL", "Import Audio File"].map((name) =>
+        page.getByRole("button", { name, exact: true })
+      );
+      await withRecentsWriteBlocked(page, async () => {
+        await page.getByRole("button", { name: "New", exact: true }).click();
+        for (const button of imports) await expect(button).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
+      });
+      await expect(page.getByRole("alert")).toContainText("Failed to switch projects");
+      for (const button of imports) await expect(button).toBeEnabled();
+      await expect(input).toHaveValue(draft);
+
       await abortNextSwitch(page);
       await page.getByRole("button", { name: "Projects", exact: true }).click();
       await page.getByRole("button", { name: "Clone", exact: true }).click();
@@ -439,10 +453,11 @@ test("a delayed sample URL is canceled when cloning the same patch and node IDs"
       await page.getByRole("button", { name: "Open Patch Workspace" }).click();
       const load = page.getByRole("button", { name: "Load URL", exact: true });
       await expect(load).toBeVisible();
-      await cloneDuringSampleLoad(page, async () => {
+      const canceled = await cloneDuringSampleLoad(page, async () => {
         await expect(load).toBeEnabled();
         await expect(page.locator('input[type="url"]')).toHaveValue("");
       });
+      expect(canceled).toBe(true);
       const copy = await readActiveProject(page);
       expect(copy.id).not.toBe(project.id);
       const patch = copy.patches.find((entry) => entry.id === project.patches[0].id)!;

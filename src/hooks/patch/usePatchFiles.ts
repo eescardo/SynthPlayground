@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { createImportedWorkspacePatch } from "@/hooks/patch/patchWorkspacePatchHelpers";
 import type { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import { downloadJsonFile } from "@/lib/browserDownloads";
@@ -152,11 +152,25 @@ export function usePatchFiles({
     [activeTabId, commitProjectChange, projectImportSignal, selectedPatch?.id, setRuntimeError, storeAssets]
   );
 
+  // The signal can abort without changing identity or rendering the editor.
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      projectImportSignal.addEventListener("abort", notify);
+      return () => projectImportSignal.removeEventListener("abort", notify);
+    },
+    [projectImportSignal]
+  );
+  const importsDisabled = useSyncExternalStore(
+    subscribe,
+    () => projectImportSignal.aborted,
+    () => false
+  );
   const sampleAssets = useMemo(
     () => ({
       assets,
       patchId: selectedPatch?.id,
       projectImportSignal,
+      importsDisabled,
       async importSample(source: File | string, request?: AbortSignal) {
         const controller = request ? new AbortController() : undefined;
         const signal = controller?.signal ?? projectImportSignal;
@@ -183,7 +197,7 @@ export function usePatchFiles({
         }
       }
     }),
-    [assets, projectImportSignal, selectedPatch?.id, storeAssets]
+    [assets, importsDisabled, projectImportSignal, selectedPatch?.id, storeAssets]
   );
 
   return { exportPatchJson, importPatchFile, sampleAssets };

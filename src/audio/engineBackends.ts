@@ -237,6 +237,8 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
   private renderProject: AudioRenderProject | null = null;
   private project: AudioProject | null = null;
   private playSessionId = 0;
+  // Invalidate work awaiting context startup without changing the live worklet session ID.
+  private transportGeneration = 0;
   private recordingTrackId: string | null = null;
   private initPromise: Promise<void> | null = null;
   private cueBeat = 0;
@@ -492,8 +494,9 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
     if (options?.recordingTrackId !== undefined) {
       this.recordingTrackId = options.recordingTrackId;
     }
+    const generation = ++this.transportGeneration;
     await this.ensureRunning();
-    if (!this.context || !this.worklet || !this.project) {
+    if (generation !== this.transportGeneration || !this.context || !this.worklet || !this.project) {
       return;
     }
 
@@ -534,6 +537,7 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
   }
 
   stop(): void {
+    this.transportGeneration += 1;
     this.isPlaying = false;
     this.recordingTrackId = null;
     if (this.scheduler !== null) {
@@ -612,8 +616,9 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
   }
 
   async recordNoteOn(trackId: string, noteId: string, pitchVoct: number, velocity = 0.9): Promise<number> {
+    const generation = this.transportGeneration;
     await this.ensureRunning();
-    if (!this.worklet || !this.isPlaying) {
+    if (generation !== this.transportGeneration || !this.worklet || !this.isPlaying) {
       return 0;
     }
 
@@ -678,8 +683,9 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
       return;
     }
 
+    const generation = this.transportGeneration;
     await this.ensureRunning();
-    if (!this.worklet) {
+    if (generation !== this.transportGeneration || !this.worklet) {
       return;
     }
 

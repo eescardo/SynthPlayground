@@ -2,13 +2,13 @@ import { cloneElement, createElement } from "react";
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
 import type { AudioEngine } from "@/audio/engine";
-import { ComposerInteractionProvider } from "@/components/app/ComposerInteraction";
+import { ComposerInteractionProvider, useComposerInteraction } from "@/components/app/ComposerInteraction";
 import { useRecordingController } from "@/hooks/useRecordingController";
 import { createDefaultProject } from "@/lib/patch/presets";
 import { createRecordingStartGate } from "@/lib/recordingStartGate";
 import { mountHook } from "./mountHook";
 
-it.each([true, false])(
+it.each(["recording", "playback", "none"])(
   "stops canceled startup only if no new editor claimed playback (replacement: %s)",
   async (replacement) => {
     let now = 0;
@@ -32,8 +32,9 @@ it.each([true, false])(
     let project = createDefaultProject();
     let revision = 0;
     const hook = mountHook(
-      () =>
-        useRecordingController({
+      () => ({
+        ...useComposerInteraction(),
+        ...useRecordingController({
           composerActive: true,
           project,
           selectedTrack: project.tracks[0],
@@ -51,7 +52,8 @@ it.each([true, false])(
           setPlayheadBeat: vi.fn(),
           setRuntimeError: vi.fn(),
           onBeginRecordingPlayback: begin
-        }),
+        })
+      }),
       (child) => createElement(ComposerInteractionProvider, null, cloneElement(child, { key: revision }))
     );
     function finishCountIn() {
@@ -66,16 +68,19 @@ it.each([true, false])(
     project = createDefaultProject();
     revision++;
     hook.render();
-    if (replacement) {
+    if (replacement === "recording") {
       finishCountIn();
       await Promise.resolve();
       expect(begin).toHaveBeenCalledTimes(2);
       expect(setPlaying).toHaveBeenCalledWith(true);
+    } else if (replacement === "playback") {
+      flushSync(() => hook.current.interaction.startTransport("playback"));
     }
 
     finishFirst();
     await first;
-    expect(engine.stop).toHaveBeenCalledTimes(replacement ? 0 : 1);
-    expect(setPlaying).toHaveBeenCalledExactlyOnceWith(replacement);
+    expect(engine.stop).toHaveBeenCalledTimes(replacement === "none" ? 1 : 0);
+    if (replacement === "playback") expect(setPlaying).not.toHaveBeenCalled();
+    else expect(setPlaying).toHaveBeenCalledExactlyOnceWith(replacement === "recording");
   }
 );

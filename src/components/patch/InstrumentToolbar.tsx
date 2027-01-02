@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { usePatchWorkspaceInstrument } from "@/components/patch/PatchWorkspaceContext";
+import { usePatchWorkspaceInstrument, usePatchWorkspaceSampleAssets } from "@/components/patch/PatchWorkspaceContext";
 import { useDismissiblePopover } from "@/hooks/useDismissiblePopover";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useRenameActivation } from "@/hooks/useRenameActivation";
@@ -21,6 +21,7 @@ interface InstrumentToolbarActionsProps {
 function InstrumentToolbarActions(props: InstrumentToolbarActionsProps) {
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const instrument = usePatchWorkspaceInstrument();
+  const { importsDisabled } = usePatchWorkspaceSampleAssets();
 
   return (
     <div className="instrument-toolbar-actions">
@@ -42,7 +43,7 @@ function InstrumentToolbarActions(props: InstrumentToolbarActionsProps) {
       <button type="button" onClick={instrument.exportPatchJson}>
         Export JSON
       </button>
-      <button type="button" onClick={() => importInputRef.current?.click()}>
+      <button type="button" disabled={importsDisabled} onClick={() => importInputRef.current?.click()}>
         Import JSON
       </button>
       <button type="button" disabled={!instrument.canRemovePatch} onClick={instrument.requestRemovePatch}>
@@ -50,6 +51,7 @@ function InstrumentToolbarActions(props: InstrumentToolbarActionsProps) {
       </button>
       <input
         ref={importInputRef}
+        disabled={importsDisabled}
         type="file"
         accept="application/json,.json"
         hidden

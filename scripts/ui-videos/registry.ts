@@ -225,10 +225,11 @@ export const VIDEO_SCENARIO_DEFINITIONS: Record<VideoScenario, VideoScenarioDefi
       await setupSamplePlayerWorkspace(page);
       await page.getByRole("button", { name: "Play" }).last().click();
       await page.waitForTimeout(playbackDurationMs);
-      await cloneDuringSampleLoad(page, async () => {
+      const canceled = await cloneDuringSampleLoad(page, async () => {
         await expect(page.getByRole("button", { name: "Load URL", exact: true })).toBeEnabled();
         await page.waitForTimeout(1000);
       });
+      expect(canceled).toBe(true);
     }
   }
 };

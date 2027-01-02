@@ -157,8 +157,10 @@ export const useProjectLifecycleActions = ({
             flushSync(() => {
               finishEditing();
               playback.stopPlayback();
-              setWriteLocked(true);
             });
+            // Blur can update local tab state. Let its effect queue the workspace
+            // change before the lock enters the same project update queue.
+            flushSync(() => setWriteLocked(true));
             return { project: createProjectSnapshot(source.current.project), assets: source.current.assets };
           },
           { project: activeProject, assets: nextAssets }

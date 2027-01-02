@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountHook } from "./mountHook";
+import { usePatchWorkspaceTabState } from "@/hooks/patch/usePatchWorkspaceTabState";
 import { useActiveProject } from "@/hooks/app/useActiveProject";
 import { useAppProjectChanges } from "@/hooks/app/useAppProjectChanges";
 import { useAppProjectHistory } from "@/hooks/app/useAppProjectHistory";
@@ -181,11 +182,18 @@ describe("project lifecycle", () => {
       if (result === "failure") throw new Error("Storage full");
       return previous;
     });
+    const patchNameById = new Map<string, string>();
     const hook = mountHook(() => {
       const active = useActiveProject();
       const changes = useAppProjectChanges(active);
       const actions = useProjectLifecycleActions({ ...options, ...active, ...changes });
-      return { ...active, ...changes, ...actions, ...useAppProjectHistory(active) };
+      const tabs = usePatchWorkspaceTabState({
+        project: active.project,
+        commitProjectChange: changes.commitProjectChange,
+        patchNameById,
+        router: {} as Parameters<typeof usePatchWorkspaceTabState>[0]["router"]
+      });
+      return { ...active, ...changes, ...actions, ...useAppProjectHistory(active), tabs };
     });
     flushSync(() => hook.current.resetProjectState(options.project, options.projectAssets));
     const source = hook.current;
@@ -193,13 +201,18 @@ describe("project lifecycle", () => {
     expect(hook.current.writeLocked).toBe(false);
     flushSync(() => source.commitProjectChange((p) => ({ ...p, global: { ...p.global, tempo: 155 } })));
     // A focused rename can still commit on blur as the switch takes the snapshot.
-    options.finishEditing.mockImplementation(() => source.commitProjectChange((p) => ({ ...p, name: "Final edit" })));
+    options.finishEditing.mockImplementation(() => {
+      source.commitProjectChange((p) => ({ ...p, name: "Final edit" }));
+      hook.current.tabs.updateActiveTab((tab) => ({ ...tab, name: "Final tab" }));
+    });
     ready.resolve();
     const saved = await snapshot.promise;
+    expect(saved.project.ui.patchWorkspace.tabs[0].name).toBe("Final tab");
     expect(saved.project.name).toBe("Final edit");
     expect(saved.project.global.tempo).toBe(155);
     expect(hook.current.writeLocked).toBe(true);
     const sealed = hook.current.project;
+    expect(sealed.ui.patchWorkspace.tabs[0].name).toBe("Final tab");
     flushSync(() => {
       source.undoProject();
       source.commitProjectChange((p) => ({ ...p, name: "Late edit" }));

@@ -42,6 +42,13 @@ function setup({
   const file = new File([exportPatchToJson(selectedPatch, assets)], "lead.patch.json");
   return {
     ...hook.current,
+    get importsDisabled() {
+      return hook.current.sampleAssets.importsDisabled;
+    },
+    renewImports() {
+      projectImportSignal = new AbortController().signal;
+      hook.render();
+    },
     select(activeTabId: string, patchId: string) {
       workspace = { activeTabId, selectedPatch: createClearPatch({ id: patchId }), selectPatchInWorkspace };
       hook.render();
@@ -57,6 +64,16 @@ function setup({
 
 describe("patch workspace files", () => {
   beforeEach(() => vi.resetAllMocks());
+
+  it("disables imports as soon as the session aborts and restores them with a fresh signal", async () => {
+    const project = new AbortController();
+    const editor = setup({ projectImportSignal: project.signal });
+    expect(editor.importsDisabled).toBe(false);
+    project.abort();
+    await vi.waitFor(() => expect(editor.importsDisabled).toBe(true));
+    editor.renewImports();
+    expect(editor.importsDisabled).toBe(false);
+  });
 
   it("exports the selection and imports a conflicting bundle as a separate patch", async () => {
     const { exportPatchJson, importPatchFile, file, selectedPatch, commitProjectChange, selectPatchInWorkspace } =

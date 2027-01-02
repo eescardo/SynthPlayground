@@ -312,7 +312,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
       await onBeginRecordingPlayback(trackId, cueBeat);
       const startCompletion = completeRecordingPlaybackStart(recordingStartGateRef.current, token);
       if (!startCompletion.current) {
-        if (startCompletion.ownsPlaybackStart) {
+        if (startCompletion.ownsPlaybackStart && interaction.getMode() !== "playback") {
           audioEngineRef.current?.stop();
           setPlaying(false);
         }
@@ -324,7 +324,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
       setRecordCountIn(null);
       setPlaying(true);
     },
-    [audioEngineRef, onBeginRecordingPlayback, recordingStartGateRef, setPlaying]
+    [audioEngineRef, interaction, onBeginRecordingPlayback, recordingStartGateRef, setPlaying]
   );
 
   const startRecordMode = useCallback(async () => {

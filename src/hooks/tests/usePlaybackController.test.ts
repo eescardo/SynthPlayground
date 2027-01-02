@@ -126,6 +126,23 @@ describe("playback start ownership", () => {
     return { controller, interaction, setPlaying, stopRecording };
   }
 
+  it.each([false, true])("ignores a successful start after stop (restarted: %s)", async (restart) => {
+    const first = createDeferred<void>();
+    const { controller } = renderController({
+      play: vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined),
+      stop: vi.fn(),
+      syncProjectSnapshot: vi.fn(),
+      setRuntimeErrorListener: vi.fn()
+    });
+    const start = controller.startPlayback();
+    controller.stopPlayback();
+    if (restart) await controller.startPlayback();
+    first.resolve();
+    await start;
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(restart ? 1 : 0);
+    expect(cancelAnimationFrame).not.toHaveBeenCalled();
+  });
+
   it("does not tear down a newer recording when an old playback start rejects", async () => {
     const firstPlay = createDeferred<void>();
     const engine = {
