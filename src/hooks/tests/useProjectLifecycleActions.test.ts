@@ -10,6 +10,10 @@ import { useActiveProject } from "@/hooks/app/useActiveProject";
 import { useAppProjectChanges } from "@/hooks/app/useAppProjectChanges";
 import { useAppProjectHistory } from "@/hooks/app/useAppProjectHistory";
 import { useProjectAutosave } from "@/hooks/app/useAppBootstrap";
+import type { AudioEngine } from "@/audio/engine";
+import { useNoteEditor } from "@/hooks/useNoteEditor";
+import { useRecordingController } from "@/hooks/useRecordingController";
+import { createRecordingStartGate } from "@/lib/recordingStartGate";
 import { useProjectLifecycleActions } from "@/hooks/useProjectLifecycleActions";
 import { createComposerInteraction } from "@/lib/composerInteraction";
 import { createDefaultProject } from "@/lib/patch/presets";
@@ -294,6 +298,84 @@ describe("project lifecycle", () => {
       expect(hook.current.zoom).toBe(zoom);
       expect(hook.current.patch.ui.canvasZoom).toBe(zoom);
     } else expect(hook.current.patch.ui.canvasZoom).toBe(patch.ui.canvasZoom);
+  });
+
+  it.each(["success", "failure"])("keeps a held note through a delayed project switch on %s", async (result) => {
+    const options = createOptions();
+    options.project.tracks[0].notes = [];
+    options.project.global.gridBeats = 0.25;
+    const { ready, snapshot, complete } = delayProjectSwitch(result);
+    let now = 0;
+    let beat = 0;
+    let tick!: () => void;
+    vi.stubGlobal("performance", { now: () => now });
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+      tick = callback;
+      return 1;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const engine = {
+      getPlayheadBeat: () => beat,
+      recordNoteOn: vi.fn(async () => {}),
+      recordNoteOff: vi.fn(),
+      setRecordingTrack: vi.fn(),
+      replaceProject: vi.fn()
+    };
+    const audioEngineRef = { current: engine as unknown as AudioEngine };
+    const recordingStartGateRef = { current: createRecordingStartGate() };
+    const hook = mountHook(
+      () => {
+        const active = useActiveProject();
+        const changes = useAppProjectChanges(active);
+        const actions = useProjectLifecycleActions({ ...options, ...active, ...changes, audioEngineRef });
+        const recording = useRecordingController({
+          ...changes,
+          ...useNoteEditor(changes),
+          project: active.project,
+          selectedTrack: active.project.tracks[0],
+          composerActive: true,
+          playheadBeat: 0,
+          userCueBeat: 0,
+          pitchPickerOpen: false,
+          previewPitchPickerOpen: false,
+          wasmReady: true,
+          recordingStartGateRef,
+          audioEngineRef,
+          setPlaying: vi.fn(),
+          setPlayheadBeat: vi.fn(),
+          setRuntimeError: options.setRuntimeError,
+          onBeginRecordingPlayback: async () => {}
+        });
+        return { ...active, ...actions, ...recording };
+      },
+      (child) => createElement(ComposerInteractionProvider, null, child)
+    );
+    flushSync(() => hook.current.resetProjectState(options.project, options.projectAssets));
+    options.playback.stopPlayback.mockImplementation(() => hook.current.stopRecordSession());
+    options.finishEditing.mockImplementation(() => hook.current.releaseRecordedNotes());
+    const switching = flushSync(() => hook.current.createNewProject());
+    flushSync(() => void hook.current.startRecordMode());
+    now = 3000;
+    flushSync(() => tick());
+    await vi.waitFor(() => expect(hook.current.recordPhase).toBe("recording"));
+    flushSync(() => hook.current.startRecordedNote("a", "C4"));
+    const [note] = hook.current.project.tracks[0].notes;
+    expect(note).toMatchObject({ pitchStr: "C4", startBeat: 0, durationBeats: 0.25 });
+    flushSync(() => hook.current.handlePlayheadBeat(0.4));
+    expect(hook.current.project.tracks[0].notes).toEqual([{ ...note, durationBeats: 0.4 }]);
+    // Leave a playhead extension queued while the switch releases the key and stops the pass.
+    hook.current.handlePlayheadBeat(0.7);
+    beat = 1.03;
+    ready.resolve();
+    const saved = await snapshot.promise;
+    complete.resolve();
+    await switching;
+    await vi.waitFor(() => expect(hook.current.writeLocked).toBe(false));
+    expect(saved.project.tracks[0].notes).toEqual([{ ...note, durationBeats: 1 }]);
+    expect(engine.recordNoteOff).toHaveBeenCalledExactlyOnceWith(options.project.tracks[0].id, note.id);
+    if (result === "failure") {
+      expect(hook.current.project.tracks[0].notes).toEqual(saved.project.tracks[0].notes);
+    } else expect(hook.current.project.id).not.toBe(options.project.id);
   });
 
   it.each(["success", "failure"])("seals only the final snapshot and resumes editing on %s", async (result) => {
