@@ -1,7 +1,5 @@
 "use client";
 
-import type { RefObject } from "react";
-import type { AudioEngine } from "@/audio/engine";
 import type { ComposerControllerProps } from "@/components/app/ComposerController";
 import type { ProjectMenuModel } from "@/components/composer/ProjectsMenu";
 import type { ComposerViewProps } from "@/components/app/ComposerView";
@@ -432,8 +430,4 @@ export function createComposerTimelineActions({
     toggleCompositionEndFollow,
     updateCompositionEndBeat
   };
-}
-
-export interface AppRootRuntimeRefs {
-  audioEngineRef: RefObject<AudioEngine | null>;
 }

@@ -1,9 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { freezeProjectSnapshot } from "@/lib/projectImmutability";
 import { createDefaultProject } from "@/lib/patch/presets";
 
 describe("project immutability", () => {
+  it("protects the ID of a committed snapshot in production without hiding it from exports", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const project = freezeProjectSnapshot(createDefaultProject());
+      const id = project.id;
+      expect(Reflect.set(project, "id", "other")).toBe(false);
+      expect(Reflect.deleteProperty(project, "id")).toBe(false);
+      expect(JSON.parse(JSON.stringify(project)).id).toBe(id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("freezes committed project snapshots in non-production builds", () => {
     const project = freezeProjectSnapshot(createDefaultProject());
 

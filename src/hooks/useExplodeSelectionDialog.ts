@@ -1,10 +1,14 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { BeatRange } from "@/lib/clipboard";
-import { SelectionExplodeMode, SelectionExplodeScope } from "@/hooks/useSelectionClipboardActions";
+import type { BeatRange } from "@/lib/clipboard";
+import type {
+  SelectionExplodeMode,
+  SelectionExplodeScope,
+  useSelectionClipboardActions
+} from "@/hooks/useSelectionClipboardActions";
 
-export interface ExplodeSelectionDialogState {
+interface ExplodeSelectionDialogState {
   countText: string;
   mode: SelectionExplodeMode;
   scope: SelectionExplodeScope;
@@ -12,22 +16,22 @@ export interface ExplodeSelectionDialogState {
 }
 
 interface UseExplodeSelectionDialogParams {
+  explodeSelection: ReturnType<typeof useSelectionClipboardActions>["explodeSelection"];
   selectionBeatRange: BeatRange | null;
   selectionKind: "none" | "note" | "timeline";
   onCollapseSelectionActionPopover: () => void;
 }
 
 export function useExplodeSelectionDialog({
+  explodeSelection,
   selectionBeatRange,
   selectionKind,
   onCollapseSelectionActionPopover
 }: UseExplodeSelectionDialogParams) {
-  const [explodeSelectionDialogState, setExplodeSelectionDialogState] = useState<ExplodeSelectionDialogState | null>(
-    null
-  );
+  const [dialog, setDialog] = useState<ExplodeSelectionDialogState | null>(null);
 
   const closeExplodeSelectionDialog = useCallback(() => {
-    setExplodeSelectionDialogState(null);
+    setDialog(null);
   }, []);
 
   const openExplodeSelectionDialog = useCallback(() => {
@@ -36,7 +40,7 @@ export function useExplodeSelectionDialog({
     }
 
     onCollapseSelectionActionPopover();
-    setExplodeSelectionDialogState({
+    setDialog({
       countText: "2",
       mode: "insert",
       scope: selectionKind === "timeline" ? "all-tracks" : "selected-tracks",
@@ -44,10 +48,34 @@ export function useExplodeSelectionDialog({
     });
   }, [onCollapseSelectionActionPopover, selectionBeatRange, selectionKind]);
 
+  const confirm = () => {
+    if (!dialog) return;
+    const { countText, mode, scope, selectionKind } = dialog;
+    const iterations = Number.parseInt(countText, 10);
+    if (!Number.isInteger(iterations) || iterations <= 0) return;
+
+    explodeSelection({ iterations, mode, scope: selectionKind === "timeline" ? "all-tracks" : scope });
+    closeExplodeSelectionDialog();
+  };
+
+  const update = (patch: Partial<ExplodeSelectionDialogState>) => {
+    setDialog((current) => (current ? { ...current, ...patch } : current));
+  };
+
   return {
-    explodeSelectionDialogState,
-    setExplodeSelectionDialogState,
     closeExplodeSelectionDialog,
-    openExplodeSelectionDialog
+    openExplodeSelectionDialog,
+    dialogProps: {
+      open: Boolean(dialog),
+      selectionKind: dialog?.selectionKind ?? "note",
+      countText: dialog?.countText ?? "2",
+      scope: dialog?.scope ?? "selected-tracks",
+      mode: dialog?.mode ?? "insert",
+      onClose: closeExplodeSelectionDialog,
+      onConfirm: confirm,
+      onCountTextChange: (countText: string) => update({ countText }),
+      onScopeChange: (scope: SelectionExplodeScope) => update({ scope }),
+      onModeChange: (mode: SelectionExplodeMode) => update({ mode })
+    }
   };
 }

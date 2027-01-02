@@ -5,10 +5,14 @@ component responsibilities and where orchestration lives.
 
 ## Top-Level Shape
 
-The patch editor is split into a few layers:
+`AppRoot` keeps the project host, Clone dialog and app-wide overlays mounted across both workspace routes.
+`ProjectEditor` owns the editing hooks and project dialogs. Its React key changes when a project is activated.
+Navigating between Composer and Patch Workspace keeps the same editor.
 
-- `ProjectWorkspaceProvider`
+The Patch Workspace route reads its controller props through `useProjectEditor()`.
+
 - `PatchWorkspaceController`
+- `ProjectWorkspaceProvider`
 - `PatchWorkspaceProvider`
 - `PatchWorkspaceView`
 - `InstrumentEditor`
@@ -18,7 +22,7 @@ The patch editor is split into a few layers:
 
 The general flow is:
 
-1. `AppRoot` owns project state and calls `usePatchWorkspaceState` for editing and `usePatchFiles` for patch import, patch export, and sample import.
+1. `ProjectEditor` calls `usePatchWorkspaceState` for editing and `usePatchFiles` for patch import, patch export, and sample import.
 2. `PatchWorkspaceController` and `usePatchWorkspaceController` assemble patch-workspace view props plus patch-specific provider values.
 3. `ProjectWorkspaceProvider` supplies shared workspace concerns like transport and clipboard.
 4. `PatchWorkspaceProvider` augments that shared layer with patch-specific sample-asset and instrument contexts.

@@ -78,52 +78,68 @@ export function useAppPitchPickerActions({
   return { previewNoteForPitchPicker, openPitchPicker, closePitchPicker };
 }
 
-// Keep keyboard listener registration at its original place in the root's hook order.
-export function useAppPitchPickerHotkeys({
+// Keep keyboard listener registration at its original place in the editor's hook order.
+export function usePitchPickerDialogs({
+  project,
   pitchPicker,
   updateNote,
   previewNoteForPitchPicker,
   closePitchPicker,
   patchWorkspace
 }: {
+  project: Project;
   pitchPicker: PitchPickerState["pitchPicker"];
   updateNote: ReturnType<typeof useNoteEditor>["updateNote"];
   previewNoteForPitchPicker: PitchPickerActions["previewNoteForPitchPicker"];
   closePitchPicker: PitchPickerActions["closePitchPicker"];
   patchWorkspace: Pick<
     ReturnType<typeof usePatchWorkspaceState>,
-    "previewPitchPickerOpen" | "setPreviewPitch" | "setPreviewPitchPickerOpen" | "previewSelectedPatchNow"
+    | "previewPitch"
+    | "previewPitchPickerOpen"
+    | "setPreviewPitch"
+    | "setPreviewPitchPickerOpen"
+    | "previewSelectedPatchNow"
   >;
 }) {
-  usePitchPickerHotkeys(
-    Boolean(pitchPicker),
-    useCallback(
-      (pitch: string) => {
-        if (!pitchPicker) return;
-        updateNote(
-          pitchPicker.trackId,
-          pitchPicker.noteId,
-          { pitchStr: pitch },
-          {
-            actionKey: `track:${pitchPicker.trackId}:pitch:${pitchPicker.noteId}`
-          }
-        );
-        previewNoteForPitchPicker(pitchPicker.trackId, pitchPicker.noteId, pitch);
-        closePitchPicker();
-      },
-      [closePitchPicker, pitchPicker, previewNoteForPitchPicker, updateNote]
-    )
+  const selectNotePitch = useCallback(
+    (pitch: string) => {
+      if (!pitchPicker) return;
+      const { trackId, noteId } = pitchPicker;
+      updateNote(trackId, noteId, { pitchStr: pitch }, { actionKey: `track:${trackId}:pitch:${noteId}` });
+      previewNoteForPitchPicker(trackId, noteId, pitch);
+      closePitchPicker();
+    },
+    [closePitchPicker, pitchPicker, previewNoteForPitchPicker, updateNote]
+  );
+  const selectPreviewPitch = useCallback(
+    (pitch: string) => {
+      patchWorkspace.setPreviewPitch(pitch);
+      patchWorkspace.setPreviewPitchPickerOpen(false);
+      patchWorkspace.previewSelectedPatchNow(pitch);
+    },
+    [patchWorkspace]
   );
 
-  usePitchPickerHotkeys(
-    patchWorkspace.previewPitchPickerOpen,
-    useCallback(
-      (pitch: string) => {
-        patchWorkspace.setPreviewPitch(pitch);
-        patchWorkspace.setPreviewPitchPickerOpen(false);
-        patchWorkspace.previewSelectedPatchNow(pitch);
-      },
-      [patchWorkspace]
-    )
-  );
+  usePitchPickerHotkeys(Boolean(pitchPicker), selectNotePitch);
+  usePitchPickerHotkeys(patchWorkspace.previewPitchPickerOpen, selectPreviewPitch);
+
+  const note = pitchPicker
+    ? project.tracks
+        .find((track) => track.id === pitchPicker.trackId)
+        ?.notes.find((note) => note.id === pitchPicker.noteId)
+    : undefined;
+  return {
+    note: {
+      open: Boolean(note),
+      selectedPitch: note?.pitchStr ?? patchWorkspace.previewPitch,
+      onClose: closePitchPicker,
+      onSelectPitch: selectNotePitch
+    },
+    preview: {
+      open: patchWorkspace.previewPitchPickerOpen,
+      selectedPitch: patchWorkspace.previewPitch,
+      onClose: () => patchWorkspace.setPreviewPitchPickerOpen(false),
+      onSelectPitch: selectPreviewPitch
+    }
+  };
 }

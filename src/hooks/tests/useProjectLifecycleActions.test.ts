@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useProjectAutosave } from "@/hooks/app/useAppBootstrap";
 import { useProjectLifecycleActions } from "@/hooks/useProjectLifecycleActions";
+import { createComposerInteraction } from "@/lib/composerInteraction";
 import { createDefaultProject } from "@/lib/patch/presets";
 import { saveProjectState, saveRecentProjectSnapshot, type RecentProjectSnapshot } from "@/lib/persistence";
 import { exportProjectToJson } from "@/lib/projectSerde";
@@ -215,6 +216,26 @@ describe("clone project", () => {
     }
   });
 
+  it("stops transport started during a delayed write before replacing the editor", async () => {
+    const actions = setup();
+    const interaction = createComposerInteraction();
+    let releaseWrite!: () => void;
+    vi.mocked(saveRecentProjectSnapshot).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        releaseWrite = resolve;
+      })
+    );
+    const pending = actions.createNewProject();
+    expect(actions.playback.stopPlayback).toHaveBeenCalledOnce();
+    expect(interaction.startTransport("recording")).toBe(true);
+    actions.playback.stopPlayback.mockImplementation(() => interaction.finishTransport("recording"));
+    actions.resetProjectState.mockImplementation(() => expect(interaction.getMode()).toBe("editing"));
+    releaseWrite();
+    await pending;
+    expect(actions.resetProjectState).toHaveBeenCalledOnce();
+    expect(interaction.startTransport("recording")).toBe(true);
+  });
+
   it("pauses autosave while cloning", async () => {
     let clone!: Promise<void>;
     const actions = setup(false, (initial) => {
@@ -286,6 +307,7 @@ describe("clone project", () => {
     vi.mocked(saveProjectState).mockRejectedValueOnce(new Error("Storage full"));
     await actions.cloneProject("Variation");
     expect(actions.resetProjectState).not.toHaveBeenCalled();
+    expect(actions.playback.stopPlayback).toHaveBeenCalledOnce();
     expect(actions.refreshRecentProjects).not.toHaveBeenCalled();
     expect(actions.setRuntimeError).toHaveBeenLastCalledWith(expect.objectContaining({ code: "clone_failed" }));
     await actions.cloneProject("Variation");

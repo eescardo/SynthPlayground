@@ -9,7 +9,7 @@ import { Project } from "@/types/music";
  * so same-reference mutation could otherwise reuse stale patch/track layout.
  */
 const deepFreeze = <T>(value: T, seen = new WeakSet<object>()): T => {
-  if (process.env.NODE_ENV === "production" || typeof value !== "object" || value === null) {
+  if (typeof value !== "object" || value === null) {
     return value;
   }
 
@@ -25,4 +25,8 @@ const deepFreeze = <T>(value: T, seen = new WeakSet<object>()): T => {
   return Object.freeze(value);
 };
 
-export const freezeProjectSnapshot = (project: Project): Project => deepFreeze(project);
+export const freezeProjectSnapshot = (project: Project): Project => {
+  if (process.env.NODE_ENV !== "production") return deepFreeze(project);
+  // Protect identity without traversing the entire composition on each production edit.
+  return Object.defineProperty(project, "id", { writable: false, configurable: false });
+};

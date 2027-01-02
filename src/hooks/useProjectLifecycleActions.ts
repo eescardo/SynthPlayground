@@ -110,12 +110,10 @@ export const useProjectLifecycleActions = ({
 
   const activateProjectSnapshot = useCallback(
     (nextProject: Project, nextAssets: ProjectAssetLibrary = createEmptyProjectAssetLibrary()) => {
-      clearTransientComposerUi();
       resetProjectState(nextProject, nextAssets);
-      setSelectedTrackId(nextProject.tracks[0]?.id);
       audioEngineRef.current?.replaceProject({ project: toAudioProject(nextProject), runtimeAssets: nextAssets });
     },
-    [audioEngineRef, clearTransientComposerUi, resetProjectState, setSelectedTrackId]
+    [audioEngineRef, resetProjectState]
   );
 
   const switchToProject = useCallback(
@@ -131,6 +129,8 @@ export const useProjectLifecycleActions = ({
       if (removeRecentId) await removeRecentProjectSnapshot(removeRecentId);
       const activeProject = createProjectSnapshot(nextProject);
       await saveProjectState(activeProject, nextAssets);
+      // Transport can restart during storage. Stop the current recorder before its editor unmounts.
+      playback.stopPlayback();
       activateProjectSnapshot(activeProject, nextAssets);
       // Edits now belong to the incoming project. Only project commands still need the lock.
       setPending("busy");

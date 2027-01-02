@@ -109,7 +109,7 @@ export interface ProjectGlobalCarrier {
 }
 
 export interface Project {
-  id: string;
+  readonly id: string;
   name: string;
   global: ProjectGlobalSettings;
   tracks: Track[];

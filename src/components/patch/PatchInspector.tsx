@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { usePanelScroll } from "@/hooks/app/useCanvasViewport";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useRenameActivation } from "@/hooks/useRenameActivation";
 import { resolveMacroKeyframeIndexAtValue } from "@/lib/patch/macroKeyframes";
@@ -153,6 +154,8 @@ function resolveBrokenMacroBindingIssues(issues: PatchValidationIssue[], macroId
 }
 
 export function PatchInspector(props: PatchInspectorProps) {
+  const scrollRef = useRef<HTMLElement>(null);
+  usePanelScroll(scrollRef, "inspector");
   const { actions, model } = props;
   const highlightedConnectionRef = useRef<HTMLDivElement | null>(null);
   const selectedNode = model.selectedNode;
@@ -195,7 +198,7 @@ export function PatchInspector(props: PatchInspectorProps) {
     highlightedConnectionRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [model.wireCommitFeedback]);
   return (
-    <aside className="patch-inspector">
+    <aside ref={scrollRef} className="patch-inspector">
       <h3>Inspector</h3>
       {!selectedNode && !selectedProbe && <p className="muted">Select a module, port, or probe to edit parameters.</p>}
 

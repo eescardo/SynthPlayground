@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanvasViewport } from "@/hooks/app/useCanvasViewport";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { TrackCanvasOverlays } from "@/components/tracks/TrackCanvasOverlays";
@@ -38,6 +39,7 @@ export function TrackCanvas(props: TrackCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rulerCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const savedViewport = useCanvasViewport(wrapperRef);
   const beatWidthRef = useRef(BEAT_WIDTH);
   const totalBeatsRef = useRef(0);
   const zoomGestureRef = useRef<{ beat: number; clientX: number } | null>(null);
@@ -55,9 +57,9 @@ export function TrackCanvas(props: TrackCanvasProps) {
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [editingTrackName, setEditingTrackName] = useState("");
   const [selectedContentTabStopFocused, setSelectedContentTabStopFocused] = useState(false);
-  const [viewportWidth, setViewportWidth] = useState(0);
-  const [scrollLeft, setScrollLeft] = useState(0);
-  const [beatWidth, setBeatWidth] = useState(BEAT_WIDTH);
+  const [viewportWidth, setViewportWidth] = useState(savedViewport?.width ?? 0);
+  const [scrollLeft, setScrollLeft] = useState(savedViewport?.left ?? 0);
+  const [beatWidth, setBeatWidth] = useState(() => savedViewport?.beatWidth ?? BEAT_WIDTH);
   beatWidthRef.current = beatWidth;
   const {
     volumePopoverTrackId,
@@ -227,6 +229,7 @@ export function TrackCanvas(props: TrackCanvasProps) {
         setBeatWidth(nextBeatWidth);
       });
       beatWidthRef.current = nextBeatWidth;
+      if (savedViewport) savedViewport.beatWidth = nextBeatWidth;
       wrapper.scrollLeft = nextScrollLeft;
       correctZoomScroll(anchorBeat, clientX);
       zoomScrollCorrectionTokenRef.current += 1;
@@ -237,7 +240,7 @@ export function TrackCanvas(props: TrackCanvasProps) {
         }
       });
     },
-    [correctZoomScroll]
+    [correctZoomScroll, savedViewport]
   );
 
   useEffect(() => {
@@ -280,13 +283,16 @@ export function TrackCanvas(props: TrackCanvasProps) {
     if (!wrapper) {
       return;
     }
-    const updateViewportWidth = () => setViewportWidth(wrapper.clientWidth);
-    const updateScrollLeft = () => setScrollLeft(wrapper.scrollLeft);
-    const updateViewportMetrics = () => {
-      updateViewportWidth();
-      updateScrollLeft();
+    const updateViewportWidth = () => {
+      if (savedViewport) savedViewport.width = wrapper.clientWidth;
+      setViewportWidth(wrapper.clientWidth);
     };
-    updateViewportMetrics();
+    const updateScrollLeft = () => {
+      if (savedViewport) savedViewport.left = wrapper.scrollLeft;
+      setScrollLeft(wrapper.scrollLeft);
+    };
+    updateViewportWidth();
+    updateScrollLeft();
     const observer = new ResizeObserver(updateViewportWidth);
     observer.observe(wrapper);
     wrapper.addEventListener("scroll", updateScrollLeft, { passive: true });
@@ -294,7 +300,7 @@ export function TrackCanvas(props: TrackCanvasProps) {
       observer.disconnect();
       wrapper.removeEventListener("scroll", updateScrollLeft);
     };
-  }, []);
+  }, [savedViewport]);
 
   const getCanvasPoint = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
