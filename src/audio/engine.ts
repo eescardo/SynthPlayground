@@ -13,7 +13,7 @@ import {
   FIXED_SAMPLE_RATE
 } from "@/audio/engineBackends";
 import { SproutError } from "@/lib/sproutErrors";
-import { AudioRenderProject } from "@/types/audio";
+import { AudioRenderProject, PreviewReleaseOptions } from "@/types/audio";
 import { PreviewProbeCapture, PreviewProbeRequest } from "@/types/probes";
 
 const EXPORT_TAIL_BEATS = 8;
@@ -59,6 +59,10 @@ export class AudioEngine {
 
   stop(): void {
     this.backend.stop();
+  }
+
+  getTransportGeneration(): number {
+    return this.backend.getTransportGeneration();
   }
 
   getPlayheadBeat(): number {
@@ -114,7 +118,7 @@ export class AudioEngine {
     return this.backend.previewNote(trackId, pitchVoct, durationBeats, velocity, options);
   }
 
-  releasePreviewNote(trackId: string, previewId: string, options?: { forceStop?: boolean }): void {
+  releasePreviewNote(trackId: string, previewId: string, options?: PreviewReleaseOptions): void {
     this.backend.releasePreviewNote(trackId, previewId, options);
   }
 

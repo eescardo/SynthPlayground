@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { renderToString } from "react-dom/server";
 import type { AudioEngine } from "@/audio/engine";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +10,8 @@ import {
   mergePreviewProbeCapture,
   resolvePatchPreviewCaptureDurationBeats
 } from "@/hooks/patch/usePatchWorkspacePreview";
+import { flushSync } from "react-dom";
+import { mountHook } from "@/hooks/tests/mountHook";
 import { HOST_PORT_IDS } from "@/lib/patch/constants";
 import { resolvePatchWorkspaceMacroValues } from "@/hooks/patch/usePatchWorkspaceMacroValues";
 import { createClearPatch, createDefaultProject } from "@/lib/patch/presets";
@@ -227,6 +229,67 @@ describe("patch workspace preview", () => {
       macro_shape: 0.72,
       track_only_macro: 0.7
     });
+  });
+
+  it("clears probe readings on project change and rejects late audio from the same probe ID", () => {
+    const captures: PreviewProbeCapture[] = [
+      {
+        probeId: "probe",
+        kind: "spectrum",
+        target: { kind: "connection", connectionId: "wire" },
+        sampleRate: 48000,
+        durationSamples: 1,
+        capturedSamples: 1,
+        samples: [0.5]
+      }
+    ];
+    let project = createDefaultProject();
+    let receive!: NonNullable<Parameters<AudioEngine["setPreviewCaptureListener"]>[0]>;
+    const previewNote = vi.fn<AudioEngine["previewNote"]>().mockResolvedValue(undefined);
+    const audioEngineRef = {
+      current: {
+        previewNote,
+        setPreviewCaptureListener(listener: typeof receive) {
+          receive = listener;
+        }
+      } as unknown as AudioEngine
+    };
+    const hook = mountHook(
+      () => {
+        const preview = usePatchWorkspacePreview({
+          project,
+          projectAssets: { samplePlayerById: {} },
+          selectedPatch: project.patches[0],
+          playing: false,
+          audioEngineRef,
+          setRuntimeError: vi.fn()
+        });
+        return { preview, readings: preview.previewCaptureByProbeId };
+      },
+      (child) => createElement(Fragment, { key: project.id }, child)
+    );
+    const start = () => {
+      flushSync(() => hook.current.preview.previewSelectedPatchNow());
+      return previewNote.mock.lastCall![4]!.previewId!;
+    };
+    const send = (id?: string) => flushSync(() => receive(id, captures));
+    const original = start();
+    send(original);
+    expect(hook.current.readings.probe.samples).toEqual([0.5]);
+    project = { ...project, name: "Renamed" };
+    hook.render();
+    expect(hook.current.readings.probe.samples).toEqual([0.5]);
+    project = { ...project, id: "copy" };
+    hook.render();
+    expect(hook.current.readings).toEqual({});
+    send(original);
+    expect(hook.current.readings).toEqual({});
+    const copy = start();
+    send(original);
+    send(undefined);
+    expect(hook.current.readings).toEqual({});
+    send(copy);
+    expect(hook.current.readings.probe.samples).toEqual([0.5]);
   });
 
   it("merges chunked final spectrum captures while retaining first-chunk frequencies", () => {

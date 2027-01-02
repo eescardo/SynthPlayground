@@ -83,21 +83,16 @@ export const advanceRecordPassEraseBeat = (
 };
 
 export const applyActiveRecordedNoteExtensions = ({
-  activeNoteIds,
+  protectedNoteIds,
   gridBeats,
   notes,
-  recordPass,
-  trackId,
   updates
 }: {
-  activeNoteIds: Iterable<string>;
+  protectedNoteIds: ReadonlySet<string>;
   gridBeats: number;
   notes: Note[];
-  recordPass: RecordPassOverwrite | null;
-  trackId: string;
   updates: ActiveRecordedNoteExtension[];
 }): Note[] => {
-  const protectedNoteIds = getRecordPassProtectedNoteIds(recordPass, trackId, activeNoteIds);
   let nextNotes = notes;
   for (const entry of updates) {
     const eraseStartBeat = snapDownToGrid(entry.startBeat, gridBeats);

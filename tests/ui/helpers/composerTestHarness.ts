@@ -2,6 +2,7 @@ import { type ChildProcess } from "node:child_process";
 import { stopChildProcess } from "../../../scripts/ui-capture/childProcess";
 import { chromium, expect, type Locator, type Page } from "@playwright/test";
 import { createDefaultProject } from "../../../src/lib/patch/presets";
+import type { SerializedProjectAssetLibrary } from "../../../src/types/assets";
 import type { Project } from "../../../src/types/music";
 import { openSeededApp, startDevServer, waitForServer } from "../../../scripts/ui-capture/common";
 
@@ -19,7 +20,11 @@ export const createComposerTestHarness = (port: number) => {
   const withSeededComposerPage = async (
     project: Project,
     run: (page: Page) => Promise<void>,
-    options?: { env?: Record<string, string>; viewport?: { width: number; height: number } }
+    options?: {
+      assets?: SerializedProjectAssetLibrary;
+      env?: Record<string, string>;
+      viewport?: { width: number; height: number };
+    }
   ) => {
     const devServer = startDevServer(port, options?.env);
     cleanupProcesses.add(devServer);
@@ -34,7 +39,7 @@ export const createComposerTestHarness = (port: number) => {
       try {
         const page = await context.newPage();
         try {
-          await openSeededApp(page, project);
+          await openSeededApp(page, project, options?.assets);
           await run(page);
         } finally {
           await page.close();

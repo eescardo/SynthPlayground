@@ -8,6 +8,7 @@ import {
   setupPatchWorkspaceProbes,
   setupSamplePlayerWorkspace
 } from "../ui-capture/common";
+import { cloneDuringSampleLoad } from "../ui-capture/projectSwitch";
 import { applySelectionReviewFraming, showSelectionActionsPopover } from "../ui-capture/selectionCapture";
 import { VIDEO_SCENARIO, VIDEO_SCENARIOS, VideoScenario } from "./scenarios";
 
@@ -224,6 +225,11 @@ export const VIDEO_SCENARIO_DEFINITIONS: Record<VideoScenario, VideoScenarioDefi
       await setupSamplePlayerWorkspace(page);
       await page.getByRole("button", { name: "Play" }).last().click();
       await page.waitForTimeout(playbackDurationMs);
+      const canceled = await cloneDuringSampleLoad(page, async () => {
+        await expect(page.getByRole("button", { name: "Load URL", exact: true })).toBeEnabled();
+        await page.waitForTimeout(1000);
+      });
+      expect(canceled).toBe(true);
     }
   }
 };

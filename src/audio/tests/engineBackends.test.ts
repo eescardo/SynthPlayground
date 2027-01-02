@@ -72,6 +72,68 @@ describe("audio engine live mute transitions", () => {
     }
   });
 
+  it.each(["stop", "replace", "restart"])("drops delayed worklet starts after %s", async (action) => {
+    const backend = new RealAudioEngineBackend();
+    const source = toRenderProject(createDefaultProject());
+    backend.syncProjectSnapshot(source);
+    const postMessage = vi.fn();
+    Object.assign(backend, { context: { currentTime: 0 }, worklet: { port: { postMessage } } });
+    let resume!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    vi.spyOn(backend, "ensureRunning").mockReturnValue(ready);
+    vi.stubGlobal("window", { setInterval: vi.fn(() => 1), clearInterval: vi.fn() });
+    try {
+      const play = backend.play(1);
+      const preview = backend.previewNote(source.project.tracks[0].id, 0, 1, 1, { renderProjectOverride: source });
+      const note = backend.recordNoteOn(source.project.tracks[0].id, "delayed", 0);
+      if (action === "stop") backend.stop();
+      else backend.replaceProject(toRenderProject(createDefaultProject()));
+      if (action === "restart") {
+        vi.mocked(backend.ensureRunning).mockResolvedValueOnce(undefined);
+        await backend.play(3);
+        expect(backend.getPlayheadBeat()).toBe(3);
+      }
+      postMessage.mockClear();
+      resume();
+      await Promise.all([play, preview, note]);
+      expect(postMessage).not.toHaveBeenCalled();
+      expect(backend.getPlayheadBeat()).toBe(action === "restart" ? 3 : 0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(["current", "stopped", "replaced"])(
+    "only reports audio readiness failures for current starts (%s)",
+    async (state) => {
+      const backend = new RealAudioEngineBackend();
+      const source = toRenderProject(createDefaultProject());
+      backend.syncProjectSnapshot(source);
+      const trackId = source.project.tracks[0].id;
+      let fail!: (error: Error) => void;
+      const ready = new Promise<void>((_, reject) => {
+        fail = reject;
+      });
+      vi.spyOn(backend, "ensureRunning").mockReturnValue(ready);
+      const starts = Promise.allSettled([
+        backend.play(1),
+        backend.previewNote(trackId, 0, 1),
+        backend.recordNoteOn(trackId, "delayed", 0)
+      ]);
+      if (state === "stopped") backend.stop();
+      if (state === "replaced") backend.replaceProject(toRenderProject(createDefaultProject()));
+      const error = new Error("Resume failed");
+      fail(error);
+      if (state === "current") {
+        expect(await starts).toEqual(Array(3).fill({ status: "rejected", reason: error }));
+      } else {
+        expect(await starts).toEqual([undefined, undefined, 0].map((value) => ({ status: "fulfilled", value })));
+      }
+    }
+  );
+
   it("disconnects and closes the live audio context on dispose", async () => {
     const contexts: Array<{
       state: string;

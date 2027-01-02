@@ -19,7 +19,7 @@ import {
   beginRecordingStart,
   cancelRecordingStart,
   claimRecordingPlaybackStart,
-  completeRecordingPlaybackStart,
+  isRecordingStartCurrent,
   type RecordingStartGate
 } from "@/lib/recordingStartGate";
 import { snapRecordedNoteStartBeat } from "@/lib/recordingTiming";
@@ -178,31 +178,35 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
     [eraseRecordedWindow, project.global.gridBeats, showRecordingHint]
   );
 
-  const extendActiveRecordedNotes = useCallback(
-    (endBeat: number) => {
+  const updateActiveRecordedNotes = useCallback(
+    (beat: number, mode: "extend" | "finish") => {
+      const endBeat = mode === "finish" ? snapToGrid(beat, project.global.gridBeats) : beat;
       const updates = Array.from(activeRecordKeys.current.values()).map((entry) => ({
         ...entry,
         durationBeats: Math.max(project.global.gridBeats, endBeat - entry.startBeat)
       }));
-      if (updates.length === 0) {
-        return;
-      }
+      const trackId = updates[0]?.trackId;
+      if (!trackId) return;
+
+      // A pass records one track. React may replay the update after release and stop clear both refs.
+      const protectedNoteIds = getRecordPassProtectedNoteIds(
+        recordPassRef.current,
+        trackId,
+        updates.map((entry) => entry.noteId)
+      );
 
       commitProjectChange(
         (current) => {
           let changed = false;
           const tracks = current.tracks.map((track) => {
-            const trackUpdates = updates.filter((entry) => entry.trackId === track.id);
-            if (trackUpdates.length === 0) {
+            if (track.id !== trackId) {
               return track;
             }
             const nextNotes = applyActiveRecordedNoteExtensions({
-              activeNoteIds: Array.from(activeRecordKeys.current.values()).map((entry) => entry.noteId),
+              protectedNoteIds,
               gridBeats: project.global.gridBeats,
               notes: track.notes,
-              recordPass: recordPassRef.current,
-              trackId: track.id,
-              updates: trackUpdates
+              updates
             });
             if (
               nextNotes.length === track.notes.length &&
@@ -219,50 +223,18 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
               return track;
             }
             changed = true;
-            return changed ? { ...track, notes: nextNotes } : track;
+            return { ...track, notes: nextNotes };
           });
           return changed ? { ...current, tracks } : current;
         },
-        { actionKey: "record:extend-active-notes", coalesce: true }
+        { actionKey: `record:${mode}-active-notes`, coalesce: true }
       );
-    },
-    [commitProjectChange, project.global.gridBeats]
-  );
-
-  const finishActiveRecordedNotes = useCallback(
-    (endBeat: number) => {
-      const snappedEndBeat = snapToGrid(endBeat, project.global.gridBeats);
-      const updates = Array.from(activeRecordKeys.current.values()).map((entry) => ({
-        ...entry,
-        durationBeats: Math.max(project.global.gridBeats, snappedEndBeat - entry.startBeat)
-      }));
-      if (updates.length > 0) {
-        commitProjectChange(
-          (current) => ({
-            ...current,
-            tracks: current.tracks.map((track) => {
-              const trackUpdates = updates.filter((entry) => entry.trackId === track.id);
-              if (trackUpdates.length === 0) {
-                return track;
-              }
-              const nextNotes = applyActiveRecordedNoteExtensions({
-                activeNoteIds: Array.from(activeRecordKeys.current.values()).map((entry) => entry.noteId),
-                gridBeats: project.global.gridBeats,
-                notes: track.notes,
-                recordPass: recordPassRef.current,
-                trackId: track.id,
-                updates: trackUpdates
-              });
-              return { ...track, notes: nextNotes };
-            })
-          }),
-          { actionKey: "record:finish-active-notes", coalesce: true }
-        );
+      if (mode === "finish") {
+        for (const entry of updates) {
+          audioEngineRef.current?.recordNoteOff(entry.trackId, entry.noteId);
+        }
+        activeRecordKeys.current.clear();
       }
-      for (const entry of updates) {
-        audioEngineRef.current?.recordNoteOff(entry.trackId, entry.noteId);
-      }
-      activeRecordKeys.current.clear();
     },
     [audioEngineRef, commitProjectChange, project.global.gridBeats]
   );
@@ -271,7 +243,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
     (finalBeat?: number) => {
       cancelRecordingStart(recordingStartGateRef.current);
       if (recordPhase === "recording") {
-        finishActiveRecordedNotes(finalBeat ?? playheadBeat);
+        updateActiveRecordedNotes(finalBeat ?? playheadBeat, "finish");
       } else {
         activeRecordKeys.current.clear();
       }
@@ -288,13 +260,13 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         hintTimerRef.current = null;
       }
     },
-    [audioEngineRef, finishActiveRecordedNotes, interaction, playheadBeat, recordPhase, recordingStartGateRef]
+    [audioEngineRef, updateActiveRecordedNotes, interaction, playheadBeat, recordPhase, recordingStartGateRef]
   );
 
   const handlePlayheadBeat = useCallback(
     (beat: number) => {
       if (recordPhase === "recording" && activeRecordKeys.current.size > 0) {
-        extendActiveRecordedNotes(beat);
+        updateActiveRecordedNotes(beat, "extend");
       }
 
       if (recordPassRef.current) {
@@ -304,27 +276,20 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         }
       }
     },
-    [eraseRecordedWindow, extendActiveRecordedNotes, project.global.gridBeats, recordPhase]
+    [eraseRecordedWindow, updateActiveRecordedNotes, project.global.gridBeats, recordPhase]
   );
 
   const beginRecordingPlayback = useCallback(
     async (trackId: string, cueBeat: number, token: number) => {
       await onBeginRecordingPlayback(trackId, cueBeat);
-      const startCompletion = completeRecordingPlaybackStart(recordingStartGateRef.current, token);
-      if (!startCompletion.current) {
-        if (startCompletion.ownsPlaybackStart) {
-          audioEngineRef.current?.stop();
-          setPlaying(false);
-        }
-        return;
-      }
+      if (!isRecordingStartCurrent(recordingStartGateRef.current, token)) return;
       recordPassRef.current = createRecordPassOverwrite(trackId, cueBeat);
       setRecordingTrackId(trackId);
       setRecordPhase("recording");
       setRecordCountIn(null);
       setPlaying(true);
     },
-    [audioEngineRef, onBeginRecordingPlayback, recordingStartGateRef, setPlaying]
+    [onBeginRecordingPlayback, recordingStartGateRef, setPlaying]
   );
 
   const startRecordMode = useCallback(async () => {
@@ -396,10 +361,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         setRecordCountIn(null);
         void beginRecordingPlayback(recordCountIn.trackId, recordCountIn.cueBeat, recordCountIn.token).catch(
           (error) => {
-            const startCompletion = completeRecordingPlaybackStart(recordingStartGateRef.current, recordCountIn.token);
-            if (!startCompletion.current) {
-              return;
-            }
+            if (!isRecordingStartCurrent(recordingStartGateRef.current, recordCountIn.token)) return;
             setRecordPhase("idle");
             interaction.finishTransport("recording");
             setRecordingActive(false);
@@ -459,7 +421,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         project.global.tempo
       );
       if (activeRecordKeys.current.size > 0) {
-        finishActiveRecordedNotes(currentBeat);
+        updateActiveRecordedNotes(currentBeat, "finish");
       }
       eraseRecordedGridCellOnce(recordingTrackId, currentBeat);
 
@@ -502,7 +464,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
     [
       audioEngineRef,
       eraseRecordedGridCellOnce,
-      finishActiveRecordedNotes,
+      updateActiveRecordedNotes,
       playheadBeat,
       project.global.gridBeats,
       project.global.tempo,
@@ -537,8 +499,8 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
 
   const releaseRecordedNotes = useCallback(() => {
     if (activeRecordKeys.current.size)
-      finishActiveRecordedNotes(audioEngineRef.current?.getPlayheadBeat() ?? playheadBeat);
-  }, [audioEngineRef, finishActiveRecordedNotes, playheadBeat]);
+      updateActiveRecordedNotes(audioEngineRef.current?.getPlayheadBeat() ?? playheadBeat, "finish");
+  }, [audioEngineRef, updateActiveRecordedNotes, playheadBeat]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

@@ -154,11 +154,15 @@ export interface WorkletPreviewMessage {
   randomSeed?: number;
 }
 
-export interface WorkletPreviewReleaseMessage {
+export interface PreviewReleaseOptions {
+  forceStop?: boolean;
+  sampleTime?: number;
+}
+
+export interface WorkletPreviewReleaseMessage extends PreviewReleaseOptions {
   type: "PREVIEW_RELEASE";
   trackId: string;
   previewId: string;
-  forceStop?: boolean;
 }
 
 export interface WorkletPreviewCaptureMessage {

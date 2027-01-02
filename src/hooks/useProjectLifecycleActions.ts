@@ -1,4 +1,5 @@
 import { Dispatch, MutableRefObject, SetStateAction, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toAudioProject } from "@/audio/audioProject";
 import { AudioEngine } from "@/audio/engine";
 import {
@@ -10,12 +11,7 @@ import {
   hydrateProjectSnapshot,
   prepareImportedProject
 } from "@/lib/projectLifecycle";
-import {
-  RecentProjectSnapshot,
-  removeRecentProjectSnapshot,
-  saveProjectState,
-  saveRecentProjectSnapshot
-} from "@/lib/persistence";
+import { RecentProjectSnapshot, saveProjectSwitch } from "@/lib/persistence";
 import { RECENT_PROJECT_LIMIT } from "@/lib/projectManagement";
 import { importProjectBundleFromJson } from "@/lib/projectSerde";
 import { createEmptyProjectAssetLibrary } from "@/lib/sampleAssetLibrary";
@@ -37,6 +33,8 @@ interface UseProjectLifecycleActionsArgs {
   playback: {
     stopPlayback: () => void;
   };
+  finishEditing: () => void;
+  setWriteLocked: (locked: boolean) => void;
   commitProjectChange: CommitProjectChange;
   resetProjectState: (nextProject: Project, nextAssets?: ProjectAssetLibrary) => void;
   refreshFailed: boolean;
@@ -54,6 +52,8 @@ export const useProjectLifecycleActions = ({
   setRecentProjects,
   audioEngineRef,
   playback,
+  finishEditing,
+  setWriteLocked,
   commitProjectChange,
   resetProjectState,
   refreshRecentProjects,
@@ -65,18 +65,35 @@ export const useProjectLifecycleActions = ({
 }: UseProjectLifecycleActionsArgs) => {
   // The ref also covers a second command arriving before React renders the disabled controls.
   const commandInFlight = useRef(false);
+  // Project and node IDs can be reused on a round trip. Invalidate the actual import session
+  // before starting a switch, even if storage later rejects it.
+  const [importController, setImportController] = useState(() => new AbortController());
   const [pending, setPending] = useState<"switch" | "busy" | null>(null);
-  const runExclusive = useCallback(async (operation: () => Promise<void>) => {
-    if (commandInFlight.current) return;
-    commandInFlight.current = true;
-    setPending("busy");
-    try {
-      await operation();
-    } finally {
-      commandInFlight.current = false;
-      setPending(null);
-    }
-  }, []);
+  const runExclusive = useCallback(
+    async (operation: () => Promise<void>) => {
+      if (commandInFlight.current) return;
+      commandInFlight.current = true;
+      setPending("busy");
+      try {
+        await operation();
+      } catch (error) {
+        const cause = toError(error);
+        setRuntimeError(
+          createSproutError({
+            source: "project_lifecycle",
+            code: "project_switch_failed",
+            severity: "error",
+            message: `Failed to switch projects. ${cause.message}`,
+            error: cause
+          })
+        );
+      } finally {
+        commandInFlight.current = false;
+        setPending(null);
+      }
+    },
+    [setRuntimeError]
+  );
 
   const refreshRecents = useCallback(
     async (activeId: string, previous?: RecentProjectSnapshot) => {
@@ -89,8 +106,8 @@ export const useProjectLifecycleActions = ({
         if (previous) {
           setRecentProjects((current) =>
             [previous, ...current.filter((entry) => entry.project.id !== previous.project.id)]
-              .slice(0, RECENT_PROJECT_LIMIT)
               .filter((entry) => entry.project.id !== activeId)
+              .slice(0, RECENT_PROJECT_LIMIT)
           );
         }
         setRefreshFailed(true);
@@ -111,32 +128,52 @@ export const useProjectLifecycleActions = ({
   const activateProjectSnapshot = useCallback(
     (nextProject: Project, nextAssets: ProjectAssetLibrary = createEmptyProjectAssetLibrary()) => {
       resetProjectState(nextProject, nextAssets);
+      setRuntimeError((current) => (current?.source === "project_lifecycle" ? null : current));
       audioEngineRef.current?.replaceProject({ project: toAudioProject(nextProject), runtimeAssets: nextAssets });
     },
-    [audioEngineRef, resetProjectState]
+    [audioEngineRef, resetProjectState, setRuntimeError]
   );
 
+  // Editing stays available during file reads and while the transaction waits
+  // for IndexedDB. Snapshot the last committed render once storage is ready.
+  const source = useRef({ project, assets: projectAssets });
+  useLayoutEffect(() => {
+    source.current = { project, assets: projectAssets };
+  }, [project, projectAssets]);
+
   const switchToProject = useCallback(
-    async (
-      nextProject: Project,
-      nextAssets: ProjectAssetLibrary = createEmptyProjectAssetLibrary(),
-      removeRecentId?: string
-    ) => {
+    async (nextProject: Project, nextAssets: ProjectAssetLibrary = createEmptyProjectAssetLibrary()) => {
       setPending("switch");
       playback.stopPlayback();
-      const previous = { project: createProjectSnapshot(project), assets: projectAssets };
-      await saveRecentProjectSnapshot(previous.project, previous.assets);
-      if (removeRecentId) await removeRecentProjectSnapshot(removeRecentId);
+      let previous: RecentProjectSnapshot;
       const activeProject = createProjectSnapshot(nextProject);
-      await saveProjectState(activeProject, nextAssets);
-      // Transport can restart during storage. Stop the current recorder before its editor unmounts.
-      playback.stopPlayback();
-      activateProjectSnapshot(activeProject, nextAssets);
-      // Edits now belong to the incoming project. Only project commands still need the lock.
+      importController.abort();
+      try {
+        previous = await saveProjectSwitch(
+          () => {
+            // Transport and editing can restart while IndexedDB waits. Finalize those edits
+            // before sealing this session for the rest of the transaction.
+            flushSync(() => {
+              finishEditing();
+              playback.stopPlayback();
+            });
+            // Blur can update local tab state. Let its effect queue the workspace
+            // change before the lock enters the same project update queue.
+            flushSync(() => setWriteLocked(true));
+            return { project: createProjectSnapshot(source.current.project), assets: source.current.assets };
+          },
+          { project: activeProject, assets: nextAssets }
+        );
+        activateProjectSnapshot(activeProject, nextAssets);
+      } finally {
+        setWriteLocked(false);
+        setImportController(new AbortController());
+      }
+      // Allow edits and imports in the incoming project while Recents is refreshing.
       setPending("busy");
       await refreshRecents(activeProject.id, previous);
     },
-    [activateProjectSnapshot, playback, project, projectAssets, refreshRecents]
+    [activateProjectSnapshot, finishEditing, importController, playback, refreshRecents, setWriteLocked]
   );
 
   const createNewProject = useCallback(
@@ -156,7 +193,6 @@ export const useProjectLifecycleActions = ({
       runExclusive(async () => {
         if (!name.trim()) return;
         try {
-          setRuntimeError(null);
           await switchToProject(createClonedProject(project, name), projectAssets);
         } catch (error) {
           const cause = toError(error);
@@ -177,12 +213,14 @@ export const useProjectLifecycleActions = ({
   const clearCurrentProject = useCallback(() => {
     if (commandInFlight.current) return;
     playback.stopPlayback();
+    importController.abort();
+    setImportController(new AbortController());
     const nextProject = createClearedProject(project);
 
     clearTransientComposerUi();
     commitProjectChange(() => nextProject, { actionKey: "project:clear" });
     setSelectedTrackId(nextProject.tracks[0]?.id);
-  }, [clearTransientComposerUi, commitProjectChange, playback, project, setSelectedTrackId]);
+  }, [clearTransientComposerUi, commitProjectChange, importController, playback, project, setSelectedTrackId]);
 
   const createDefaultTemplateProject = useCallback(
     () => runExclusive(() => switchToProject(createProjectFromDefaultTemplate())),
@@ -200,7 +238,7 @@ export const useProjectLifecycleActions = ({
         try {
           const migratedState = hydrateProjectSnapshot(recentProject.project, recentProject.assets);
 
-          await switchToProject(migratedState.project, migratedState.assets, projectId);
+          await switchToProject(migratedState.project, migratedState.assets);
         } catch (error) {
           const cause = toError(error);
           setRuntimeError(
@@ -218,12 +256,6 @@ export const useProjectLifecycleActions = ({
     [recentProjects, runExclusive, setRuntimeError, switchToProject]
   );
 
-  // The editor stays live while file.text() runs. Switch from the latest committed render.
-  const latestSwitch = useRef(switchToProject);
-  useLayoutEffect(() => {
-    latestSwitch.current = switchToProject;
-  }, [switchToProject]);
-
   const importJson = useCallback(
     (file: File) =>
       runExclusive(async () => {
@@ -233,8 +265,9 @@ export const useProjectLifecycleActions = ({
           const migratedState = hydrateProjectSnapshot(importedBundle.project, importedBundle.assets);
           const importedProject = prepareImportedProject(migratedState.project);
 
-          setRuntimeError(null);
-          await latestSwitch.current(importedProject, migratedState.assets);
+          // The read resumed outside the input event. Cancel any pending autosave before starting the write.
+          flushSync(() => setPending("switch"));
+          await switchToProject(importedProject, migratedState.assets);
         } catch (error) {
           const cause = toError(error);
           const message = cause.message || "Unknown error.";
@@ -250,10 +283,11 @@ export const useProjectLifecycleActions = ({
           );
         }
       }),
-    [runExclusive, setRuntimeError]
+    [runExclusive, setRuntimeError, switchToProject]
   );
 
   return {
+    projectImportSignal: importController.signal,
     switching: pending !== null,
     autosavePaused: pending === "switch",
     retryRecentProjects: refreshFailed ? () => runExclusive(() => refreshRecents(project.id)) : undefined,

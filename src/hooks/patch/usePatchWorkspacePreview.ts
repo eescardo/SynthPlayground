@@ -133,7 +133,9 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
       return;
     }
     engine.setPreviewCaptureListener((previewId, captures) => {
-      if (previewId && latestPreviewIdRef.current && previewId !== latestPreviewIdRef.current) {
+      // The engine outlives the editor. A new listener can still receive a
+      // frame from the previous project before its own first audition.
+      if (!previewId || previewId !== latestPreviewIdRef.current) {
         return;
       }
       setPreviewCaptureByProbeId((current) =>

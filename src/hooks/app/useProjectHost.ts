@@ -60,6 +60,7 @@ export function useProjectHost() {
   }, [runtimeError]);
 
   const audioEngineRef = useRef<AudioEngine | null>(null);
+  const flushPatchZoomRef = useRef<(() => void) | null>(null);
   const editorRef = useRef<EditorHandle | null>(null);
   const { commitProjectChange } = useAppProjectChanges({ project, setProjectHistory });
 
@@ -133,6 +134,13 @@ export function useProjectHost() {
     recentProjects,
     audioEngineRef,
     playback,
+    finishEditing: () => {
+      // Inline renames commit on blur. Include them and held placements in the outgoing snapshot.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      editorRef.current?.releaseHeldNotes();
+      flushPatchZoomRef.current?.();
+    },
+    setWriteLocked: session.setWriteLocked,
     commitProjectChange,
     resetProjectState,
     refreshRecentProjects,
@@ -158,6 +166,7 @@ export function useProjectHost() {
   return {
     session,
     editorRef,
+    flushPatchZoomRef,
     audioEngineRef,
     audioActions,
     wasm,
@@ -175,6 +184,7 @@ export function useProjectHost() {
       playbackEndBeat
     },
     projectMenuProps,
+    projectImportSignal: projectLifecycle.projectImportSignal,
     cloneDialog,
     clearCurrentProject,
     commitProjectChange

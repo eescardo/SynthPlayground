@@ -1,6 +1,7 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { afterEach, test } from "vitest";
-import { withRecentsWriteBlocked } from "../../scripts/ui-capture/projectSwitch";
+import { createSamplePlayerCaptureProject } from "../../scripts/ui-capture/common";
+import { cloneDuringSampleLoad, withRecentsWriteBlocked } from "../../scripts/ui-capture/projectSwitch";
 import { createDefaultProject } from "../../src/lib/patch/presets";
 import {
   createComposerTestHarness,
@@ -111,6 +112,59 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       await menu.getByRole("button", { name: "Variation" }).click();
       await expect(tempo).toHaveValue("146");
       expect((await readActiveProject(page)).id).toBe(copy.id);
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+test("New accepts edits until the final snapshot and blocks shortcuts until commit", async () => {
+  const project = createDefaultProject();
+  project.name = "Source";
+  project.global.tempo = 120;
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      const tempo = page.getByRole("spinbutton", { name: "Tempo" });
+      await projects.click();
+      // Keep the actual switch transaction alive after the outgoing project has been written.
+      const release = await page.evaluateHandle(() => {
+        let holding = true;
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, key) {
+          const request = put.call(this, value, key);
+          if (key === "recent_projects") {
+            IDBObjectStore.prototype.put = put;
+            const store = this;
+            store.get(key).onsuccess = function () {
+              if (holding) store.get("recent_projects").onsuccess = this.onsuccess;
+            };
+          }
+          return request;
+        };
+        return () => {
+          holding = false;
+          IDBObjectStore.prototype.put = put;
+        };
+      });
+      try {
+        await withRecentsWriteBlocked(page, async () => {
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await tempo.fill("155");
+        });
+        await expect(page.locator("main.app")).toHaveJSProperty("inert", true);
+        await page.keyboard.press("Control+z");
+        await page.keyboard.press("Space");
+        await expect(page.locator(".transport-right input[type=number]")).toHaveValue("155");
+        await expect(page.locator('[aria-label="Composer mode"]')).toHaveText("Editing");
+      } finally {
+        await release.evaluate((unlock) => unlock());
+        await release.dispose();
+      }
+      await expect(page.locator(".transport-project-name")).toHaveText("New Project");
+      await projects.click();
+      await page.getByRole("button", { name: "Source", exact: true }).click();
+      await expect(tempo).toHaveValue("155");
     },
     { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
   );
@@ -303,6 +357,118 @@ test("browser Back changes workspaces without dropping the clone lock", async ()
       await expect(projects).toBeFocused();
       await expect(page.locator(".transport-project-name")).toHaveText("Source (Copy)");
       await expect(page.getByRole("spinbutton", { name: "Tempo" })).toBeEnabled();
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+async function abortNextSwitch(page: Page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key);
+      if (key === "active_assets" && this.transaction.objectStoreNames.contains("project_meta")) {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return request;
+    };
+  });
+}
+
+test("an aborted clone leaves a full Recents list intact after reload", async () => {
+  const project = createDefaultProject();
+  project.name = "Song 0";
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      const prompt = page.getByRole("dialog", { name: "Clone project" });
+      const clone = async (number: number) => {
+        await projects.click();
+        await page.getByRole("button", { name: "Clone", exact: true }).click();
+        await prompt.getByRole("textbox").fill("Song " + number);
+        await prompt.getByRole("textbox").press("Enter");
+        await expect(prompt).toBeHidden();
+      };
+      for (let i = 1; i <= 8; i++) await clone(i);
+      await abortNextSwitch(page);
+      await clone(9);
+      await expect(page.getByRole("alert")).toContainText("Failed to clone project");
+      // A new tab shares storage without rerunning this page's seed script.
+      const reopened = await page.context().newPage();
+      await reopened.goto("/");
+      await expect(reopened.locator(".transport-project-name")).toHaveText("Song 8");
+      await reopened.getByRole("button", { name: "Projects", exact: true }).click();
+      await expect(reopened.getByLabel("Recent projects").getByRole("button")).toHaveText(
+        Array.from({ length: 8 }, (_, i) => "Song " + (7 - i))
+      );
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+test("a failed switch disables imports and sample preview while pending and preserves an unsubmitted sample URL", async () => {
+  const { project, assets } = createSamplePlayerCaptureProject();
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      await page.getByRole("button", { name: "Open Patch Workspace" }).click();
+      const input = page.locator('input[type="url"]');
+      const draft = "https://example.com/draft.wav";
+      await input.fill(draft);
+      const preview = page.getByRole("button", { name: "Preview", exact: true });
+      const status = page.locator(".sample-player-status");
+      await preview.click();
+      await expect(status).toContainText("Previewing trimmed sample");
+      await abortNextSwitch(page);
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      const imports = ["Import JSON", "Load URL", "Import Audio File"].map((name) =>
+        page.getByRole("button", { name, exact: true })
+      );
+      await withRecentsWriteBlocked(page, async () => {
+        await page.getByRole("button", { name: "New", exact: true }).click();
+        for (const button of imports) await expect(button).toBeDisabled();
+        await expect(preview).toBeDisabled();
+        await expect(status).not.toContainText("Previewing trimmed sample");
+        await expect(page.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
+      });
+      await expect(page.getByRole("alert")).toContainText("Failed to switch projects");
+      for (const button of imports) await expect(button).toBeEnabled();
+      await expect(preview).toBeEnabled();
+      await expect(status).not.toContainText("Previewing trimmed sample");
+      await expect(input).toHaveValue(draft);
+
+      await abortNextSwitch(page);
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      await page.getByRole("button", { name: "Clone", exact: true }).click();
+      await page.getByRole("dialog", { name: "Clone project" }).getByRole("textbox").press("Enter");
+      await expect(page.getByRole("alert")).toContainText("Failed to clone project");
+      await expect(input).toHaveValue(draft);
+    },
+    { assets, env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+test("a delayed sample URL is canceled when cloning the same patch and node IDs", async () => {
+  const { project } = createSamplePlayerCaptureProject();
+  // Use an empty player so the harness needs no companion sample asset.
+  project.patches[0].nodes[0].params.sampleAssetId = "";
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      await page.getByRole("button", { name: "Open Patch Workspace" }).click();
+      const load = page.getByRole("button", { name: "Load URL", exact: true });
+      await expect(load).toBeVisible();
+      const canceled = await cloneDuringSampleLoad(page, async () => {
+        await expect(load).toBeEnabled();
+        await expect(page.locator('input[type="url"]')).toHaveValue("");
+      });
+      expect(canceled).toBe(true);
+      const copy = await readActiveProject(page);
+      expect(copy.id).not.toBe(project.id);
+      const patch = copy.patches.find((entry) => entry.id === project.patches[0].id)!;
+      expect(patch.nodes[0].params.sampleAssetId).toBe("");
     },
     { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
   );

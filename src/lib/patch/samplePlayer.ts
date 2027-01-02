@@ -55,8 +55,8 @@ export async function decodeSamplePlayerFile(file: File) {
   return decodeSamplePlayerArrayBuffer(arrayBuffer, { name: file.name });
 }
 
-export async function decodeSamplePlayerUrl(url: string) {
-  const response = await fetch(url);
+export async function decodeSamplePlayerUrl(url: string, signal?: AbortSignal) {
+  const response = await fetch(url, { signal });
   if (!response.ok) {
     throw new Error(`Failed to fetch sample (${response.status})`);
   }
@@ -142,11 +142,15 @@ async function getPreviewContext() {
 
 export async function previewSampleAsset(
   asset: DecodedSampleAsset,
-  options?: { startRatio?: number; endRatio?: number; loop?: boolean }
+  options?: { startRatio?: number; endRatio?: number; loop?: boolean; signal?: AbortSignal }
 ) {
+  const signal = options?.signal;
+  if (signal?.aborted) return;
   const context = await getPreviewContext();
+  if (signal?.aborted) return;
   if (context.state !== "running") {
     await context.resume();
+    if (signal?.aborted) return;
   }
   const trim = resolveSampleTrimRange(asset, options?.startRatio ?? 0, options?.endRatio ?? 1);
   const buffer = context.createBuffer(1, asset.samples.length, asset.sampleRate);
@@ -158,16 +162,20 @@ export async function previewSampleAsset(
   source.loopEnd = trim.endSample / asset.sampleRate;
   source.connect(context.destination);
   source.start(0, trim.startSample / asset.sampleRate, trim.durationSamples / asset.sampleRate);
+  let timer: number | undefined;
+  function cleanup() {
+    if (timer !== undefined) window.clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+    source.onended = null;
+    source.disconnect();
+  }
+  function stop() {
+    source.stop();
+    cleanup();
+  }
+  source.onended = cleanup;
+  signal?.addEventListener("abort", stop);
   if (source.loop) {
-    window.setTimeout(
-      () => {
-        try {
-          source.stop();
-        } catch {
-          // Ignore if already stopped.
-        }
-      },
-      Math.min(4000, Math.round((trim.durationSamples / asset.sampleRate) * 2000))
-    );
+    timer = window.setTimeout(stop, Math.min(4000, Math.round((trim.durationSamples / asset.sampleRate) * 2000)));
   }
 }

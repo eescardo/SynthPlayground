@@ -363,7 +363,11 @@ export function usePatchWorkspaceState(options: UsePatchWorkspaceStateOptions) {
       commitProjectChange(
         (current) => ({
           ...current,
-          patches: current.patches.map((patch) => (patch.id === selectedPatch.id ? nextPatch : patch))
+          patches: current.patches.map((patch) => {
+            if (patch.id !== selectedPatch.id) return patch;
+            // A deferred zoom can share a commit with a blur edit during project switching.
+            return op.type === "setCanvasZoom" && patch !== selectedPatch ? applyPatchGraphOp(patch, op) : nextPatch;
+          })
         }),
         {
           actionKey:

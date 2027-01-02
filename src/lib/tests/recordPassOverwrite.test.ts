@@ -40,7 +40,7 @@ describe("record pass overwrite helpers", () => {
     registerRecordPassCreatedNote(recordPass, "track-1", "recorded-note");
 
     const notes = applyActiveRecordedNoteExtensions({
-      activeNoteIds: ["recorded-note"],
+      protectedNoteIds: getRecordPassProtectedNoteIds(recordPass, "track-1", ["recorded-note"]),
       gridBeats: 0.25,
       notes: [
         {
@@ -58,8 +58,6 @@ describe("record pass overwrite helpers", () => {
           velocity: 0.8
         }
       ],
-      recordPass,
-      trackId: "track-1",
       updates: [{ noteId: "recorded-note", startBeat: 0.25, durationBeats: 0.5 }]
     });
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { createImportedWorkspacePatch } from "@/hooks/patch/patchWorkspacePatchHelpers";
 import type { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import { downloadJsonFile } from "@/lib/browserDownloads";
@@ -13,10 +13,14 @@ import type { ProjectAssetLibrary } from "@/types/assets";
 import type { Patch } from "@/types/patch";
 
 interface PatchFileOptions {
+  projectImportSignal: AbortSignal;
   assets: ProjectAssetLibrary;
   setProjectAssets: (assets: ProjectAssetLibrary) => void;
   patches: Patch[];
-  workspace: Pick<ReturnType<typeof usePatchWorkspaceState>, "selectedPatch" | "selectPatchInWorkspace">;
+  workspace: Pick<
+    ReturnType<typeof usePatchWorkspaceState>,
+    "activeTabId" | "selectedPatch" | "selectPatchInWorkspace"
+  >;
   commitProjectChange: CommitProjectChange;
   setRuntimeError: SproutErrorSetter;
 }
@@ -37,7 +41,12 @@ const createAvailablePatchName = (existingNames: string[], baseName: string) => 
   return `${baseName} ${suffix}`;
 };
 
+function checkImport(signal: AbortSignal) {
+  if (signal.aborted) throw new DOMException("Import canceled", "AbortError");
+}
+
 export function usePatchFiles({
+  projectImportSignal,
   assets,
   setProjectAssets,
   patches,
@@ -45,14 +54,48 @@ export function usePatchFiles({
   commitProjectChange,
   setRuntimeError
 }: PatchFileOptions) {
-  const { selectedPatch, selectPatchInWorkspace } = workspace;
-  const storeAssets = useCallback(
-    async (next: ProjectAssetLibrary) => {
-      setProjectAssets(next);
-      await saveActiveProjectAssets(next);
-    },
-    [setProjectAssets]
-  );
+  const { selectedPatch, activeTabId } = workspace;
+  // Reserve IDs for selection until React commits the queued patch updates.
+  const pendingIds = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    pendingIds.current.clear();
+  }, [projectImportSignal]);
+  const latest = useRef({ patches, workspace });
+  useLayoutEffect(() => {
+    latest.current = { patches, workspace };
+    if (pendingIds.current.size) {
+      for (const patch of patches) pendingIds.current.delete(patch.id);
+    }
+  }, [patches, workspace]);
+
+  // Imports can finish before React renders the preceding save. Merge against the
+  // last successful write, including assets still needed by undo history.
+  const library = useRef(assets);
+  useLayoutEffect(() => {
+    library.current = assets;
+  }, [assets, projectImportSignal]);
+  const storeAssets = useMemo(() => {
+    let tail = Promise.resolve();
+    return <T extends { assets: ProjectAssetLibrary }>(
+      merge: (current: ProjectAssetLibrary) => T,
+      signal = projectImportSignal
+    ) => {
+      const write = tail.then(async () => {
+        checkImport(signal);
+        const next = merge(library.current);
+        await saveActiveProjectAssets(next.assets, signal);
+        checkImport(signal);
+        library.current = next.assets;
+        setProjectAssets(next.assets);
+        return next;
+      });
+      tail = write.then(
+        () => undefined,
+        () => undefined
+      );
+      return write;
+    };
+  }, [projectImportSignal, setProjectAssets]);
 
   const exportPatchJson = useCallback(() => {
     downloadJsonFile(
@@ -64,33 +107,35 @@ export function usePatchFiles({
   const importPatchFile = useCallback(
     async (file: File) => {
       try {
-        const importedBundle = importPatchBundleFromJson(await file.text());
-        const merged = mergeImportedPatchAssets(importedBundle.patch, importedBundle.assets, assets);
+        checkImport(projectImportSignal);
+        const text = await file.text();
+        checkImport(projectImportSignal);
+        const importedBundle = importPatchBundleFromJson(text);
+        const merged = await storeAssets((current) =>
+          mergeImportedPatchAssets(importedBundle.patch, importedBundle.assets, current)
+        );
+        checkImport(projectImportSignal);
+        const { patches, workspace: currentWorkspace } = latest.current;
         const importedPatch = createImportedWorkspacePatch(merged.patch);
-        const nextPatchId = patches.some((patch) => patch.id === importedPatch.id)
-          ? createId("patch")
-          : importedPatch.id;
-        const nextPatchName = createAvailablePatchName(
-          patches.map((patch) => patch.name),
-          importedPatch.name
-        );
-        const nextPatch = {
-          ...importedPatch,
-          id: nextPatchId,
-          name: nextPatchName
-        };
-
-        await storeAssets(merged.assets);
+        let id = importedPatch.id;
+        while (pendingIds.current.has(id) || patches.some((patch) => patch.id === id)) id = createId("patch");
+        pendingIds.current.add(id);
         commitProjectChange(
-          (current) => ({
-            ...current,
-            patches: [...current.patches, nextPatch]
-          }),
-          { actionKey: `patch:import:${nextPatch.id}` }
+          (current) => {
+            const name = createAvailablePatchName(
+              current.patches.map((patch) => patch.name),
+              importedPatch.name
+            );
+            return { ...current, patches: [...current.patches, { ...importedPatch, id, name }] };
+          },
+          { actionKey: `patch:import:${id}` }
         );
-        selectPatchInWorkspace(nextPatch.id);
+        if (currentWorkspace.activeTabId === activeTabId && currentWorkspace.selectedPatch?.id === selectedPatch?.id) {
+          currentWorkspace.selectPatchInWorkspace(id);
+        }
         setRuntimeError(null);
       } catch (error) {
+        if (projectImportSignal.aborted) return;
         const cause = toError(error);
         setRuntimeError(
           createSproutError({
@@ -104,21 +149,55 @@ export function usePatchFiles({
         );
       }
     },
-    [assets, commitProjectChange, patches, selectPatchInWorkspace, setRuntimeError, storeAssets]
+    [activeTabId, commitProjectChange, projectImportSignal, selectedPatch?.id, setRuntimeError, storeAssets]
   );
 
+  // The signal can abort without changing identity or rendering the editor.
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      projectImportSignal.addEventListener("abort", notify);
+      return () => projectImportSignal.removeEventListener("abort", notify);
+    },
+    [projectImportSignal]
+  );
+  const importsDisabled = useSyncExternalStore(
+    subscribe,
+    () => projectImportSignal.aborted,
+    () => false
+  );
   const sampleAssets = useMemo(
     () => ({
       assets,
-      async importSample(source: File | string) {
-        const decoded =
-          typeof source === "string" ? await decodeSamplePlayerUrl(source) : await decodeSamplePlayerFile(source);
-        const next = upsertSamplePlayerAssetData(assets, createSamplePlayerAssetData(decoded));
-        await storeAssets(next.assets);
-        return { assetId: next.assetId, name: decoded.name };
+      patchId: selectedPatch?.id,
+      projectImportSignal,
+      importsDisabled,
+      async importSample(source: File | string, request?: AbortSignal) {
+        const controller = request ? new AbortController() : undefined;
+        const signal = controller?.signal ?? projectImportSignal;
+        const cancel = () => controller?.abort();
+        checkImport(projectImportSignal);
+        if (request) {
+          checkImport(request);
+          request.addEventListener("abort", cancel);
+          projectImportSignal.addEventListener("abort", cancel);
+        }
+        try {
+          const decoded =
+            typeof source === "string"
+              ? await decodeSamplePlayerUrl(source, signal)
+              : await decodeSamplePlayerFile(source);
+          checkImport(signal);
+          const sample = createSamplePlayerAssetData(decoded);
+          const next = await storeAssets((current) => upsertSamplePlayerAssetData(current, sample), signal);
+          checkImport(signal);
+          return { assetId: next.assetId, name: decoded.name };
+        } finally {
+          request?.removeEventListener("abort", cancel);
+          projectImportSignal.removeEventListener("abort", cancel);
+        }
       }
     }),
-    [assets, storeAssets]
+    [assets, importsDisabled, projectImportSignal, selectedPatch?.id, storeAssets]
   );
 
   return { exportPatchJson, importPatchFile, sampleAssets };

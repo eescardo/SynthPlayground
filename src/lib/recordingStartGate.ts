@@ -3,11 +3,6 @@ export interface RecordingStartGate {
   playbackStartToken: number | null;
 }
 
-export interface RecordingPlaybackStartCompletion {
-  current: boolean;
-  ownsPlaybackStart: boolean;
-}
-
 export const createRecordingStartGate = (): RecordingStartGate => ({
   currentToken: 0,
   playbackStartToken: null
@@ -23,23 +18,12 @@ export const cancelRecordingStart = (gate: RecordingStartGate): void => {
 };
 
 export const claimRecordingPlaybackStart = (gate: RecordingStartGate, token: number): boolean => {
-  if (gate.playbackStartToken === token) {
+  if (gate.currentToken !== token || gate.playbackStartToken === token) {
     return false;
   }
   gate.playbackStartToken = token;
   return true;
 };
 
-export const completeRecordingPlaybackStart = (
-  gate: RecordingStartGate,
-  token: number
-): RecordingPlaybackStartCompletion => {
-  const ownsPlaybackStart = gate.playbackStartToken === token;
-  if (ownsPlaybackStart) {
-    gate.playbackStartToken = null;
-  }
-  return {
-    current: gate.currentToken === token,
-    ownsPlaybackStart
-  };
-};
+export const isRecordingStartCurrent = (gate: RecordingStartGate, token: number): boolean =>
+  gate.currentToken === token;

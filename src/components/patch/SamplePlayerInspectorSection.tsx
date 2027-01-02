@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   buildSampleWaveformPeaks,
   formatSampleDuration,
@@ -28,17 +28,29 @@ type SamplePlayerStatus = {
 
 export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSectionProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { assets, importSample } = usePatchWorkspaceSampleAssets();
+  const { assets, importSample, importsDisabled, patchId, projectImportSignal } = usePatchWorkspaceSampleAssets();
   const sampleAssetId = typeof props.node.params.sampleAssetId === "string" ? props.node.params.sampleAssetId : "";
   const sampleAsset = sampleAssetId ? assets.samplePlayerById[sampleAssetId] : undefined;
   const sampleAssetMissing = Boolean(sampleAssetId) && !sampleAsset;
   const [sourceUrl, setSourceUrl] = useState(sampleAsset?.sourceUrl ?? "");
   const [status, setStatus] = useState<SamplePlayerStatus>(null);
   const [loading, setLoading] = useState(false);
+  const importDisabled = props.structureLocked || loading || importsDisabled;
 
   useEffect(() => {
     setSourceUrl(sampleAsset?.sourceUrl ?? "");
-  }, [sampleAsset?.sourceUrl]);
+  }, [patchId, props.node.id, sampleAssetId, sampleAsset?.sourceUrl]);
+
+  const pendingImport = useRef<AbortController | null>(null);
+  const apply = useRef(props.onApplyOp);
+  useLayoutEffect(() => {
+    apply.current = props.onApplyOp;
+  }, [props.onApplyOp]);
+  useLayoutEffect(() => {
+    setLoading(false);
+    setStatus(null);
+    return () => pendingImport.current?.abort();
+  }, [projectImportSignal, importsDisabled, patchId, props.node.id]);
 
   const startRatio = typeof props.node.params.start === "number" ? props.node.params.start : 0;
   const endRatio = typeof props.node.params.end === "number" ? props.node.params.end : 1;
@@ -77,27 +89,38 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
       setStatus({ tone: "error", message: "Enter a sample URL first." });
       return;
     }
+    if (projectImportSignal.aborted) return;
+    pendingImport.current?.abort();
+    const request = new AbortController();
+    pendingImport.current = request;
+    const isCurrent = () => !request.signal.aborted && !projectImportSignal.aborted;
     setLoading(true);
     setStatus({ tone: "info", message: typeof source === "string" ? "Fetching sample..." : "Importing sample..." });
     try {
-      const { assetId, name } = await importSample(source);
-      props.onApplyOp({
+      const { assetId, name } = await importSample(source, request.signal);
+      if (!isCurrent()) return;
+      apply.current({
         type: "setParams",
         nodeId: props.node.id,
         values: { sampleAssetId: assetId, start: 0, end: 1 }
       });
       setStatus({ tone: "success", message: `Loaded ${name}` });
     } catch (error) {
+      if (!isCurrent()) return;
       setStatus({
         tone: "error",
         message: formatSamplePlayerError(error, typeof source === "string" ? source : source.name)
       });
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        pendingImport.current = null;
+        setLoading(false);
+      }
     }
   };
 
   const previewSample = async () => {
+    if (projectImportSignal.aborted) return;
     if (sampleAssetMissing) {
       setStatus({
         tone: "error",
@@ -112,11 +135,13 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
     setStatus({ tone: "info", message: "Previewing trimmed sample..." });
     try {
       await previewSampleAsset(sampleAsset, {
+        signal: projectImportSignal,
         startRatio,
         endRatio,
         loop: props.node.params.mode === "loop"
       });
     } catch (error) {
+      if (projectImportSignal.aborted) return;
       setStatus({ tone: "error", message: formatSamplePlayerError(error, sampleAsset.name) });
     }
   };
@@ -130,7 +155,7 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
             type="url"
             value={sourceUrl}
             placeholder="https://example.com/sample.wav"
-            disabled={props.structureLocked || loading}
+            disabled={importDisabled}
             onChange={(event) => setSourceUrl(event.target.value)}
           />
           <div className="macro-binding-edit-summary">
@@ -141,26 +166,19 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
                 : "Load from a URL or import a local file. The decoded sample is stored inside this patch."}
           </div>
         </div>
-        <button
-          type="button"
-          disabled={props.structureLocked || loading}
-          onClick={() => void loadSample(sourceUrl.trim())}
-        >
+        <button type="button" disabled={importDisabled} onClick={() => void loadSample(sourceUrl.trim())}>
           Load URL
         </button>
       </div>
       <div className="param-row">
         <span>Local File</span>
         <div className="param-control-stack">
-          <button
-            type="button"
-            disabled={props.structureLocked || loading}
-            onClick={() => fileInputRef.current?.click()}
-          >
+          <button type="button" disabled={importDisabled} onClick={() => fileInputRef.current?.click()}>
             Import Audio File
           </button>
           <input
             ref={fileInputRef}
+            disabled={importDisabled}
             hidden
             type="file"
             accept="audio/*,.wav,.aif,.aiff,.mp3,.m4a,.ogg,.flac"
@@ -264,7 +282,11 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
             </div>
           </div>
         </div>
-        <button type="button" disabled={!sampleAsset || loading} onClick={() => void previewSample()}>
+        <button
+          type="button"
+          disabled={!sampleAsset || loading || importsDisabled}
+          onClick={() => void previewSample()}
+        >
           Preview
         </button>
       </div>

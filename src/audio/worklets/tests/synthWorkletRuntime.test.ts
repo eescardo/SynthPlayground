@@ -408,7 +408,7 @@ describe("synth worklet runtime", () => {
     runtime.resetRendererFactory();
   });
 
-  it("releases a held preview on keyup without replacing the stream", async () => {
+  it.each([undefined, 6000])("releases only the matching preview at sample %s", async (sampleTime) => {
     const runtime = await loadRuntimeModule();
     const enqueueEvents = vi.fn();
     const startStream = vi.fn(() => ({
@@ -460,13 +460,15 @@ describe("synth worklet runtime", () => {
       ],
       durationSamples: 48000
     });
-    processor.onMessage({ type: "PREVIEW_RELEASE", trackId: "track_1", previewId: "preview_held" });
+    processor.onMessage({ type: "PREVIEW_RELEASE", trackId: "track_1", previewId: "old", sampleTime });
+    expect(enqueueEvents).not.toHaveBeenCalled();
+    processor.onMessage({ type: "PREVIEW_RELEASE", trackId: "track_1", previewId: "preview_held", sampleTime });
 
     expect(startStream).toHaveBeenCalledTimes(1);
     expect(enqueueEvents).toHaveBeenCalledWith([
       expect.objectContaining({
         type: "NoteOff",
-        sampleTime: 768,
+        sampleTime: sampleTime ?? 768,
         trackId: "track_1",
         noteId: "preview_held"
       })

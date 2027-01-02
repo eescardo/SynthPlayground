@@ -96,8 +96,7 @@ export function useComposerHardwareNavigation({
   const measureBeats = getMeasureBeatsForMeter(projectMeter);
 
   const placementRafRef = useRef<number | null>(null);
-  const pendingPreviewStartIdsRef = useRef<Set<string>>(new Set());
-  const pendingPreviewReleasesRef = useRef<Map<string, { trackId: string; durationBeats: number }>>(new Map());
+  const placementPreviewRef = useRef<{ noteId: string; release: (sampleTime: number) => void } | null>(null);
   const blockedSelectionTransferRef = useRef<{
     direction: -1 | 1;
     selectedNoteKey: string;
@@ -144,24 +143,6 @@ export function useComposerHardwareNavigation({
     [commitProjectChange]
   );
 
-  const dispatchPlacementPreviewRelease = useCallback(
-    (trackId: string, noteId: string, durationBeats: number) => {
-      const sampleRate = audioEngineRef.current?.getSampleRate() ?? 48_000;
-      const noteOffSampleTime = Math.max(1, beatToSample(durationBeats, sampleRate, projectTempo));
-      audioEngineRef.current?.sendParamChanges([
-        {
-          id: `${noteId}_preview_off_${noteOffSampleTime}`,
-          type: "NoteOff",
-          source: "preview",
-          sampleTime: noteOffSampleTime,
-          trackId,
-          noteId
-        }
-      ]);
-    },
-    [audioEngineRef, projectTempo]
-  );
-
   const startPlacementPreview = useCallback(
     (trackId: string, noteId: string, pitchStr: string, startBeat: number) => {
       const previewDurationBeats = Math.max(
@@ -169,20 +150,15 @@ export function useComposerHardwareNavigation({
         projectGridBeats * HELD_PLACEMENT_PREVIEW_GRID_SPAN,
         playbackEndBeat - startBeat + projectGridBeats * HELD_PLACEMENT_PREVIEW_RELEASE_TAIL_GRIDS
       );
-      pendingPreviewStartIdsRef.current.add(noteId);
-      const previewPromise =
-        audioEngineRef.current?.previewNote(
-          trackId,
-          pitchToVoct(pitchStr),
-          previewDurationBeats,
-          DEFAULT_NOTE_VELOCITY,
-          {
-            previewId: noteId
-          }
-        ) ?? Promise.resolve();
-
-      previewPromise
+      const engine = audioEngineRef.current;
+      if (!engine) return;
+      const generation = engine.getTransportGeneration();
+      const isCurrent = () => audioEngineRef.current === engine && engine.getTransportGeneration() === generation;
+      const started = engine
+        .previewNote(trackId, pitchToVoct(pitchStr), previewDurationBeats, DEFAULT_NOTE_VELOCITY, { previewId: noteId })
+        .then(() => true)
         .catch((error) => {
+          if (!isCurrent()) return false;
           const previewError = toError(error);
           setRuntimeError(
             createSproutError({
@@ -194,29 +170,19 @@ export function useComposerHardwareNavigation({
               details: { phase: "start_placement_preview", trackId, noteId }
             })
           );
-        })
-        .finally(() => {
-          pendingPreviewStartIdsRef.current.delete(noteId);
-          const pendingRelease = pendingPreviewReleasesRef.current.get(noteId);
-          if (!pendingRelease) {
-            return;
-          }
-          pendingPreviewReleasesRef.current.delete(noteId);
-          dispatchPlacementPreviewRelease(pendingRelease.trackId, noteId, pendingRelease.durationBeats);
+          return false;
         });
-    },
-    [audioEngineRef, dispatchPlacementPreviewRelease, playbackEndBeat, projectGridBeats, setRuntimeError]
-  );
 
-  const releasePlacementPreview = useCallback(
-    (trackId: string, noteId: string, durationBeats: number) => {
-      if (pendingPreviewStartIdsRef.current.has(noteId)) {
-        pendingPreviewReleasesRef.current.set(noteId, { trackId, durationBeats });
-        return;
-      }
-      dispatchPlacementPreviewRelease(trackId, noteId, durationBeats);
+      placementPreviewRef.current = {
+        noteId,
+        release: (sampleTime) => {
+          void started.then((success) => {
+            if (success && isCurrent()) engine.releasePreviewNote(trackId, noteId, { sampleTime });
+          });
+        }
+      };
     },
-    [dispatchPlacementPreviewRelease]
+    [audioEngineRef, playbackEndBeat, projectGridBeats, setRuntimeError]
   );
 
   useEffect(() => {
@@ -260,9 +226,14 @@ export function useComposerHardwareNavigation({
       cancelAnimationFrame(placementRafRef.current);
       placementRafRef.current = null;
     }
-    releasePlacementPreview(activePlacement.trackId, activePlacement.noteId, activePlacement.durationBeats);
+    const preview = placementPreviewRef.current;
+    if (preview?.noteId === activePlacement.noteId) {
+      placementPreviewRef.current = null;
+      const sampleRate = audioEngineRef.current?.getSampleRate() ?? 48_000;
+      preview.release(Math.max(1, beatToSample(activePlacement.durationBeats, sampleRate, projectTempo)));
+    }
     setActivePlacement(null);
-  }, [activePlacement, releasePlacementPreview, setActivePlacement]);
+  }, [activePlacement, audioEngineRef, projectTempo, setActivePlacement]);
 
   // Grow the actively placed note while its placement key is held.
   useEffect(() => {
