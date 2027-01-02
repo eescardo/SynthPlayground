@@ -1,7 +1,7 @@
 "use client";
 
 import { Dispatch, SetStateAction, useCallback, useState } from "react";
-import { loadRecentProjectSnapshots, RecentProjectSnapshot, removeRecentProjectSnapshot } from "@/lib/persistence";
+import { loadRecentProjectSnapshots, RecentProjectSnapshot } from "@/lib/persistence";
 
 export function useProjectRecents(): {
   recentProjects: RecentProjectSnapshot[];
@@ -20,9 +20,6 @@ export function useProjectRecents(): {
       : loadedRecentProjects;
 
     setRecentProjects(filteredRecentProjects);
-    if (activeProjectId && loadedRecentProjects.length !== filteredRecentProjects.length) {
-      await removeRecentProjectSnapshot(activeProjectId);
-    }
   }, []);
 
   return {

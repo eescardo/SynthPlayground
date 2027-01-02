@@ -1,5 +1,5 @@
 import { expect, Page } from "@playwright/test";
-import { withRecentsWriteBlocked } from "../ui-capture/projectSwitch";
+import { cloneDuringSampleLoad, withRecentsWriteBlocked } from "../ui-capture/projectSwitch";
 import {
   PATCH_WORKSPACE_CAPTURE_ROOT_SELECTOR,
   createMicrotonalCaptureProject,
@@ -229,6 +229,13 @@ export const SCREENSHOT_SCENARIO_DEFINITIONS: Record<ScreenshotScenario, Screens
     capture: async (page, outputPath) => {
       await setupSamplePlayerWorkspace(page);
       await savePageScreenshot(page, outputPath, PATCH_WORKSPACE_CAPTURE_ROOT_SELECTOR);
+      await cloneDuringSampleLoad(page, async () => {
+        await savePageScreenshot(
+          page,
+          outputPath.replace(/\.png$/, "-sample-switch.png"),
+          PATCH_WORKSPACE_CAPTURE_ROOT_SELECTOR
+        );
+      });
     }
   },
   [SCREENSHOT_SCENARIO.PATCH_MODULE_FACES]: {

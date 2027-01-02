@@ -175,6 +175,7 @@ export function useProjectHost() {
       playbackEndBeat
     },
     projectMenuProps,
+    projectImportSignal: projectLifecycle.projectImportSignal,
     cloneDialog,
     clearCurrentProject,
     commitProjectChange

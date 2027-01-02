@@ -65,9 +65,23 @@ export const saveActiveProject = async (project: Project): Promise<void> => {
   await db.put(PROJECT_STORE, project, ACTIVE_PROJECT_KEY);
 };
 
-export const saveActiveProjectAssets = async (assets: ProjectAssetLibrary): Promise<void> => {
+export const saveActiveProjectAssets = async (assets: ProjectAssetLibrary, signal: AbortSignal): Promise<void> => {
   const db = await getDb();
-  await db.put(ASSET_STORE, assets, ACTIVE_PROJECT_ASSETS_KEY);
+  if (signal.aborted) throw new DOMException("Import canceled", "AbortError");
+  const tx = db.transaction([ASSET_STORE], "readwrite");
+  const cancel = () => {
+    try {
+      tx.abort();
+    } catch {
+      // IndexedDB may already have committed before delivering the completion event.
+    }
+  };
+  signal.addEventListener("abort", cancel);
+  try {
+    await Promise.all([tx.objectStore(ASSET_STORE).put(assets, ACTIVE_PROJECT_ASSETS_KEY), tx.done]);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
 };
 
 export const saveProjectState = async (project: Project, assets: ProjectAssetLibrary): Promise<void> => {
@@ -123,33 +137,44 @@ export const loadRecentProjectSnapshots = async (): Promise<RecentProjectSnapsho
   return validSnapshots;
 };
 
-export const saveRecentProjectSnapshot = async (project: Project, assets: ProjectAssetLibrary): Promise<void> => {
+// Commit the switch, including any eviction, as one unit. A failed active write
+// must leave the previous active project and every recent project recoverable.
+export const saveProjectSwitch = async (
+  getPrevious: () => RecentProjectSnapshot,
+  active: RecentProjectSnapshot
+): Promise<RecentProjectSnapshot> => {
   const db = await getDb();
-  const currentSummaries = await loadRecentProjectSummaries(db);
-  const nextSummaries = upsertRecentProjectSummary(currentSummaries, project);
-  const removedSummaries = currentSummaries.filter(
-    (entry) => !nextSummaries.some((nextEntry) => nextEntry.id === entry.id)
-  );
-
-  await Promise.all([
-    db.put(PROJECT_STORE, project, recentProjectKey(project.id)),
-    db.put(ASSET_STORE, assets, recentProjectKey(project.id)),
-    db.put(PROJECT_META_STORE, nextSummaries, RECENT_PROJECT_META_KEY),
-    ...removedSummaries.flatMap((entry) => [
-      db.delete(PROJECT_STORE, recentProjectKey(entry.id)),
-      db.delete(ASSET_STORE, recentProjectKey(entry.id))
-    ])
-  ]);
-};
-
-export const removeRecentProjectSnapshot = async (projectId: string): Promise<void> => {
-  const db = await getDb();
-  const currentSummaries = await loadRecentProjectSummaries(db);
-  const nextSummaries = removeRecentProjectSummary(currentSummaries, projectId);
-
-  await Promise.all([
-    db.put(PROJECT_META_STORE, nextSummaries, RECENT_PROJECT_META_KEY),
-    db.delete(PROJECT_STORE, recentProjectKey(projectId)),
-    db.delete(ASSET_STORE, recentProjectKey(projectId))
-  ]);
+  const tx = db.transaction([PROJECT_STORE, ASSET_STORE, PROJECT_META_STORE], "readwrite");
+  const projects = tx.objectStore(PROJECT_STORE);
+  const assets = tx.objectStore(ASSET_STORE);
+  const meta = tx.objectStore(PROJECT_META_STORE);
+  try {
+    const current = (await meta.get(RECENT_PROJECT_META_KEY)) ?? [];
+    // Stage potentially large incoming assets before taking the outgoing editor snapshot.
+    await projects.put(active.project, ACTIVE_PROJECT_KEY);
+    await assets.put(active.assets, ACTIVE_PROJECT_ASSETS_KEY);
+    const previous = getPrevious();
+    // Opening a recent frees its slot before the limit is applied.
+    const next = upsertRecentProjectSummary(removeRecentProjectSummary(current, active.project.id), previous.project);
+    const previousKey = recentProjectKey(previous.project.id);
+    await projects.put(previous.project, previousKey);
+    await assets.put(previous.assets, previousKey);
+    await meta.put(next, RECENT_PROJECT_META_KEY);
+    for (const entry of current) {
+      if (next.some(({ id }) => id === entry.id)) continue;
+      await projects.delete(recentProjectKey(entry.id));
+      await assets.delete(recentProjectKey(entry.id));
+    }
+    await tx.done;
+    return previous;
+  } catch (error) {
+    // Synchronous exceptions such as DataCloneError do not abort IndexedDB automatically.
+    try {
+      tx.abort();
+    } catch {
+      // The transaction may already have aborted on a failed request.
+    }
+    await tx.done.catch(() => undefined);
+    throw error;
+  }
 };

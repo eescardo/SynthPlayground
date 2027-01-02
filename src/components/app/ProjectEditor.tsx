@@ -629,6 +629,7 @@ export function ProjectEditor({ children, host }: { children: ReactNode; host: R
   }));
 
   const patchFiles = usePatchFiles({
+    projectImportSignal: host.projectImportSignal,
     assets: projectAssets,
     setProjectAssets,
     patches: project.patches,

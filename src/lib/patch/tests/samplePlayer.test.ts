@@ -1,12 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createSamplePlayerAssetData,
   normalizeSamplePlayerAssetData,
   serializeSamplePlayerAssetForJson
 } from "@/lib/patch/samplePlayerAssets";
-import { resolveSamplePitchAnalysisSamples } from "@/lib/patch/samplePlayer";
+import { decodeSamplePlayerUrl, resolveSamplePitchAnalysisSamples } from "@/lib/patch/samplePlayer";
 
 describe("sample player helpers", () => {
+  it("forwards the import cancellation signal to sample downloads", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("Canceled", "AbortError"));
+    try {
+      await expect(decodeSamplePlayerUrl("/test.wav", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+      expect(fetchMock).toHaveBeenCalledWith("/test.wav", { signal: controller.signal });
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it("caps pitch analysis samples to a short view over the committed trim", () => {
     const samples = Float32Array.from({ length: 100 }, (_, index) => index);
     const analysisSamples = resolveSamplePitchAnalysisSamples(

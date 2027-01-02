@@ -55,8 +55,8 @@ export async function decodeSamplePlayerFile(file: File) {
   return decodeSamplePlayerArrayBuffer(arrayBuffer, { name: file.name });
 }
 
-export async function decodeSamplePlayerUrl(url: string) {
-  const response = await fetch(url);
+export async function decodeSamplePlayerUrl(url: string, signal?: AbortSignal) {
+  const response = await fetch(url, { signal });
   if (!response.ok) {
     throw new Error(`Failed to fetch sample (${response.status})`);
   }
