@@ -9,14 +9,17 @@ export function mountHook<T>(useValue: () => T, wrap: (child: ReactElement) => R
   const ownerDocument = new EventTarget();
   const container = Object.assign(new EventTarget(), { nodeType: 1, tagName: "DIV", ownerDocument });
   if (typeof window === "undefined") {
-    vi.stubGlobal("window", {
-      document: ownerDocument,
-      HTMLIFrameElement: class {},
-      setTimeout,
-      clearTimeout,
-      setInterval,
-      clearInterval
-    });
+    vi.stubGlobal(
+      "window",
+      Object.assign(new EventTarget(), {
+        document: ownerDocument,
+        HTMLIFrameElement: class {},
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval
+      })
+    );
     onTestFinished(async () => {
       // Let the React scheduler finish all unmounts before removing window.
       await new Promise<void>((resolve) => setImmediate(resolve));

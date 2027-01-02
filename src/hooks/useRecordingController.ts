@@ -20,7 +20,7 @@ import {
   cancelRecordingStart,
   claimRecordingPlaybackStart,
   completeRecordingPlaybackStart,
-  createRecordingStartGate
+  type RecordingStartGate
 } from "@/lib/recordingStartGate";
 import { snapRecordedNoteStartBeat } from "@/lib/recordingTiming";
 import { shouldStartRecordingKeyboardNote } from "@/lib/recordingKeyboard";
@@ -50,6 +50,7 @@ const RECORD_DENSE_INPUT_HINT_MS = 2_400;
 
 interface UseRecordingControllerArgs {
   composerActive: boolean;
+  recordingStartGateRef: RefObject<RecordingStartGate>;
   project: Project;
   selectedTrack?: Track;
   playheadBeat: number;
@@ -79,6 +80,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
   const { interaction } = useComposerInteraction();
   const {
     composerActive,
+    recordingStartGateRef,
     project,
     selectedTrack,
     playheadBeat,
@@ -107,7 +109,6 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
   const recordPassRef = useRef<RecordPassOverwrite | null>(null);
   const countInRafRef = useRef<number | null>(null);
   const hintTimerRef = useRef<number | null>(null);
-  const recordingStartGateRef = useRef(createRecordingStartGate());
 
   const eraseRecordedWindow = useCallback(
     (trackId: string, fromBeat: number, toBeat: number) => {
@@ -287,7 +288,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         hintTimerRef.current = null;
       }
     },
-    [audioEngineRef, finishActiveRecordedNotes, interaction, playheadBeat, recordPhase]
+    [audioEngineRef, finishActiveRecordedNotes, interaction, playheadBeat, recordPhase, recordingStartGateRef]
   );
 
   const handlePlayheadBeat = useCallback(
@@ -323,7 +324,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
       setRecordCountIn(null);
       setPlaying(true);
     },
-    [audioEngineRef, onBeginRecordingPlayback, setPlaying]
+    [audioEngineRef, onBeginRecordingPlayback, recordingStartGateRef, setPlaying]
   );
 
   const startRecordMode = useCallback(async () => {
@@ -361,7 +362,16 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
     setRecordCountIn(countIn);
     setCountInNowMs(countIn.startedAtMs);
     setRecordPhase("count_in");
-  }, [composerActive, interaction, selectedTrack, setPlayheadBeat, setRuntimeError, userCueBeat, wasmReady]);
+  }, [
+    composerActive,
+    interaction,
+    recordingStartGateRef,
+    selectedTrack,
+    setPlayheadBeat,
+    setRuntimeError,
+    userCueBeat,
+    wasmReady
+  ]);
 
   useEffect(() => {
     if (!recordCountIn) {
@@ -420,7 +430,14 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         countInRafRef.current = null;
       }
     };
-  }, [beginRecordingPlayback, interaction, project.global.tempo, recordCountIn, setRuntimeError]);
+  }, [
+    beginRecordingPlayback,
+    interaction,
+    project.global.tempo,
+    recordCountIn,
+    recordingStartGateRef,
+    setRuntimeError
+  ]);
 
   const startRecordedNote = useCallback(
     (inputId: string, pitch: string) => {
@@ -572,7 +589,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         window.clearTimeout(hintTimerRef.current);
       }
     };
-  }, []);
+  }, [recordingStartGateRef]);
 
   const activeRecordingTrackId =
     recordingTrackId ?? recordCountIn?.trackId ?? (recordingActive ? (selectedTrack?.id ?? null) : null);

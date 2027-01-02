@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useComposerInteraction } from "@/components/app/ComposerInteraction";
+import { createRecordingStartGate } from "@/lib/recordingStartGate";
 import { DEFAULT_NOTE_PITCH } from "@/lib/noteDefaults";
 import { getProjectTimelineEndBeat } from "@/lib/macroAutomation";
 import { reportSproutErrorToConsole } from "@/lib/sproutErrors";
@@ -62,6 +63,8 @@ export function useProjectHost() {
   const editorRef = useRef<EditorHandle | null>(null);
   const { commitProjectChange } = useAppProjectChanges({ project, setProjectHistory });
 
+  // A late recording start can still stop the shared engine after its editor unmounts.
+  const recordingStartGateRef = useRef(createRecordingStartGate());
   const [playing, setPlaying] = useState(false);
   const [playheadBeat, setPlayheadBeat] = useState(0);
   const [userCueBeat, setUserCueBeat] = useState(0);
@@ -161,6 +164,7 @@ export function useProjectHost() {
     clipboard,
     previewPitchState,
     transport: {
+      recordingStartGateRef,
       playing,
       setPlaying,
       playheadBeat,

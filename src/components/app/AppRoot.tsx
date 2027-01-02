@@ -291,6 +291,7 @@ function ProjectEditor({ children, host }: { children: ReactNode; host: ReturnTy
 
   const recording = useRecordingController({
     composerActive: !pathname.endsWith("/patch-workspace"),
+    recordingStartGateRef: transport.recordingStartGateRef,
     project,
     selectedTrack,
     playheadBeat,
