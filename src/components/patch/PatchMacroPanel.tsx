@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
+import { usePanelScroll } from "@/hooks/app/useCanvasViewport";
 import { getMacroKeyframePositions, snapNormalizedToMacroKeyframe } from "@/lib/patch/macroKeyframes";
 import { resolveMacroSliderKeyboardValue } from "@/lib/patch/macroSliderKeyboard";
 import { resolveDiffHighlightClass } from "@/components/patch/patchDiffPresentation";
@@ -15,6 +16,8 @@ interface PatchMacroPanelProps {
 }
 
 export function PatchMacroPanel(props: PatchMacroPanelProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  usePanelScroll(scrollRef, "macros");
   const { actions, model } = props;
   const [editingMacroId, setEditingMacroId] = useState<string | null>(null);
   const [editingMacroName, setEditingMacroName] = useState("");
@@ -120,7 +123,7 @@ export function PatchMacroPanel(props: PatchMacroPanelProps) {
         </button>
       </div>
 
-      <div className={styles.body}>
+      <div ref={scrollRef} className={styles.body}>
         {model.patch.ui.macros.length === 0 ? (
           <p className={styles.empty}>No macros yet.</p>
         ) : (

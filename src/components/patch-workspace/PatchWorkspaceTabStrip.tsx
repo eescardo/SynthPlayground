@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePanelScroll } from "@/hooks/app/useCanvasViewport";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useRenameActivation } from "@/hooks/useRenameActivation";
 import styles from "./PatchWorkspaceTabStrip.module.css";
@@ -24,6 +25,8 @@ interface PatchWorkspaceTabStripProps {
 }
 
 export function PatchWorkspaceTabStrip(props: PatchWorkspaceTabStripProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  usePanelScroll(scrollRef, "tabs");
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const renameActivation = useRenameActivation<string>();
   const activeTab = props.tabs.find((tab) => tab.id === props.activeTabId);
@@ -68,7 +71,7 @@ export function PatchWorkspaceTabStrip(props: PatchWorkspaceTabStripProps) {
           +
         </button>
       )}
-      <div className={styles.list} data-ui="patch-workspace-tab-list">
+      <div ref={scrollRef} className={styles.list} data-ui="patch-workspace-tab-list">
         {props.tabs.map((tab) => {
           const active = tab.id === props.activeTabId;
           const editing = renamingTabId === tab.id;
