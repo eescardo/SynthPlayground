@@ -109,11 +109,14 @@ export function useLoopSettings(options: UseLoopSettingsOptions) {
   );
 
   return {
-    applyLoopSettings,
     addLoopBoundary,
     updateLoopRepeatCount,
     removeLoopBoundary,
-    loopConflictDialog,
-    clearLoopConflictDialog: () => setLoopConflictDialog(null)
+    conflictDialog: loopConflictDialog && {
+      conflicts: loopConflictDialog.conflicts,
+      trackNameById: new Map(project.tracks.map((track) => [track.id, track.name])),
+      onCancel: () => setLoopConflictDialog(null),
+      onSplit: () => applyLoopSettings(loopConflictDialog.nextLoop, { autoSplit: true })
+    }
   };
 }

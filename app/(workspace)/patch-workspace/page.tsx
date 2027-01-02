@@ -1,9 +1,9 @@
 "use client";
 
-import { useAppRoot } from "@/components/app/AppRoot";
+import { useProjectEditor } from "@/components/app/ProjectEditorContext";
 import { PatchWorkspaceController } from "@/components/app/PatchWorkspaceController";
 
 export default function PatchWorkspacePage() {
-  const { patchWorkspaceControllerProps } = useAppRoot();
+  const { patchWorkspaceControllerProps } = useProjectEditor();
   return <PatchWorkspaceController {...patchWorkspaceControllerProps} />;
 }
