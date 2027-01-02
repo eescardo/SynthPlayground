@@ -53,6 +53,7 @@ import { useAppTrackEditing } from "@/hooks/app/useAppTrackEditing";
 import { useAppSelectionModel, useAppSelectionEffects } from "@/hooks/app/useAppSelectionModel";
 import type { useProjectHost } from "@/hooks/app/useProjectHost";
 import { useComposerInteraction } from "./ComposerInteraction";
+import { PatchZoomFlushContext } from "@/hooks/patch/usePatchCanvasZoom";
 import { ProjectEditorContext } from "./ProjectEditorContext";
 import { ProjectOverlays } from "./ProjectOverlays";
 
@@ -791,7 +792,7 @@ export function ProjectEditor({ children, host }: { children: ReactNode; host: R
 
   return (
     <ProjectEditorContext.Provider value={{ composerControllerProps, patchWorkspaceControllerProps }}>
-      {children}
+      <PatchZoomFlushContext.Provider value={host.flushPatchZoomRef}>{children}</PatchZoomFlushContext.Provider>
       <ProjectOverlays
         loopConflict={conflictDialog}
         explodeSelection={explodeDialog}

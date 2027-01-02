@@ -1,8 +1,20 @@
 "use client";
 
-import { RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState
+} from "react";
 import { PATCH_CANVAS_MAX_ZOOM, PATCH_CANVAS_MIN_ZOOM } from "@/components/patch/patchCanvasConstants";
 import { clamp } from "@/lib/numeric";
+
+export const PatchZoomFlushContext = createContext<RefObject<(() => void) | null> | null>(null);
 
 const ZOOM_WHEEL_SENSITIVITY = 0.0012;
 const MOUSE_WHEEL_ZOOM_DELTA_THRESHOLD = 48;
@@ -58,7 +70,7 @@ export function usePatchCanvasZoom({
     fitSizeRef.current = fitSize;
   }, [fitSize]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onZoomChangeRef.current = onZoomChange;
   }, [onZoomChange]);
 
@@ -66,33 +78,31 @@ export function usePatchCanvasZoom({
     zoomRef.current = zoom;
   }, [zoom]);
 
-  useEffect(() => {
-    return () => {
-      if (persistZoomTimerRef.current !== null) {
-        window.clearTimeout(persistZoomTimerRef.current);
-        persistZoomTimerRef.current = null;
-      }
-      if (pendingPersistZoomRef.current !== null) {
-        onZoomChangeRef.current(pendingPersistZoomRef.current);
-        pendingPersistZoomRef.current = null;
-      }
-    };
-  }, []);
-
-  const schedulePersistZoom = useCallback((nextZoom: number) => {
-    pendingPersistZoomRef.current = nextZoom;
+  const flushZoom = useCallback(() => {
     if (persistZoomTimerRef.current !== null) {
       window.clearTimeout(persistZoomTimerRef.current);
-    }
-    persistZoomTimerRef.current = window.setTimeout(() => {
       persistZoomTimerRef.current = null;
-      const pendingZoom = pendingPersistZoomRef.current;
-      pendingPersistZoomRef.current = null;
-      if (pendingZoom !== null) {
-        onZoomChangeRef.current(pendingZoom);
-      }
-    }, ZOOM_PERSIST_DEBOUNCE_MS);
+    }
+    const pendingZoom = pendingPersistZoomRef.current;
+    pendingPersistZoomRef.current = null;
+    if (pendingZoom !== null) onZoomChangeRef.current(pendingZoom);
   }, []);
+
+  const flushRef = useContext(PatchZoomFlushContext);
+  useImperativeHandle(flushRef, () => flushZoom, [flushZoom]);
+  // Drain the previous patch before installing a new patch's change handler.
+  useLayoutEffect(() => flushZoom, [flushZoom, patchId]);
+
+  const schedulePersistZoom = useCallback(
+    (nextZoom: number) => {
+      pendingPersistZoomRef.current = nextZoom;
+      if (persistZoomTimerRef.current !== null) {
+        window.clearTimeout(persistZoomTimerRef.current);
+      }
+      persistZoomTimerRef.current = window.setTimeout(flushZoom, ZOOM_PERSIST_DEBOUNCE_MS);
+    },
+    [flushZoom]
+  );
 
   useEffect(() => {
     hasUserZoomedRef.current = savedZoom !== undefined;

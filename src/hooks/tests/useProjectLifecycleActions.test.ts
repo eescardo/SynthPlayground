@@ -1,3 +1,7 @@
+import { createElement, createRef, useState } from "react";
+import { ComposerInteractionProvider } from "@/components/app/ComposerInteraction";
+import { PatchZoomFlushContext, usePatchCanvasZoom } from "@/hooks/patch/usePatchCanvasZoom";
+import { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountHook } from "./mountHook";
@@ -24,6 +28,21 @@ function deferred<T = void>() {
     resolve = done;
   });
   return { promise, resolve };
+}
+
+function delayProjectSwitch(result: string) {
+  const ready = deferred();
+  const snapshot = deferred<RecentProjectSnapshot>();
+  const complete = deferred();
+  vi.mocked(saveProjectSwitch).mockImplementationOnce(async (getPrevious) => {
+    await ready.promise;
+    const previous = getPrevious();
+    snapshot.resolve(previous);
+    await complete.promise;
+    if (result === "failure") throw new Error("Storage full");
+    return previous;
+  });
+  return { ready, snapshot, complete };
 }
 
 function createOptions(refreshFailed = false) {
@@ -194,19 +213,92 @@ describe("project lifecycle", () => {
     expect(saveProjectState).toHaveBeenCalledOnce();
   });
 
+  it.each(["success", "failure"])("drains debounced patch zoom before the final write on %s", async (result) => {
+    const options = createOptions();
+    const { ready, snapshot, complete } = delayProjectSwitch(result);
+    const flushZoom = createRef<() => void>();
+    const canvas = {
+      current: Object.assign(new EventTarget(), {
+        getBoundingClientRect: () => ({ left: 0, top: 0 }),
+        contains: () => true
+      }) as unknown as HTMLDivElement
+    };
+    vi.stubGlobal("Node", EventTarget);
+    const hook = mountHook(
+      () => {
+        Object.assign(window, {
+          requestAnimationFrame: () => 1,
+          sessionStorage: { getItem: () => null, removeItem: vi.fn(), setItem: vi.fn() }
+        });
+        const active = useActiveProject();
+        const changes = useAppProjectChanges(active);
+        const actions = useProjectLifecycleActions({ ...options, ...active, ...changes });
+        const workspace = usePatchWorkspaceState({
+          ...active,
+          ...changes,
+          playing: false,
+          previewPitchState: useState("C4"),
+          router: {} as Parameters<typeof usePatchWorkspaceState>[0]["router"],
+          audioEngineRef: options.audioEngineRef,
+          validationIssuesByPatchId: new Map(),
+          setPatchRemovalDialog: vi.fn(),
+          setRuntimeError: options.setRuntimeError
+        });
+        const patch = workspace.selectedPatch;
+        const { zoom } = usePatchCanvasZoom({
+          canvasSize: { width: 100, height: 100 },
+          rootRef: canvas,
+          scrollRef: canvas,
+          patchId: patch.id,
+          savedZoom: patch.ui.canvasZoom ?? 1,
+          onZoomChange: (zoom) => workspace.applyPatchOp({ type: "setCanvasZoom", zoom })
+        });
+        return { ...active, ...changes, ...actions, patch, zoom };
+      },
+      (child) =>
+        createElement(
+          ComposerInteractionProvider,
+          null,
+          createElement(PatchZoomFlushContext.Provider, { value: flushZoom }, child)
+        )
+    );
+    const switching = flushSync(() => hook.current.createNewProject());
+    const { patch } = hook.current;
+    options.finishEditing.mockImplementation(() => {
+      hook.current.commitProjectChange((p) => ({
+        ...p,
+        patches: p.patches.map((item) => (item.id === patch.id ? { ...item, name: "Blur edit" } : item))
+      }));
+      flushZoom.current?.();
+    });
+    const timer = vi.spyOn(window, "setTimeout");
+    const clearTimer = vi.spyOn(window, "clearTimeout");
+    flushSync(() => canvas.current.dispatchEvent(Object.assign(new Event("wheel"), { ctrlKey: true, deltaY: -100 })));
+    const zoomTimer = timer.mock.results.at(-1)?.value;
+    const zoom = hook.current.zoom;
+    expect(zoom).toBeGreaterThan(1);
+    expect(hook.current.patch.ui.canvasZoom).toBe(patch.ui.canvasZoom);
+    ready.resolve();
+    const saved = await snapshot.promise;
+    expect(saved.project.patches.find((item) => item.id === patch.id)).toMatchObject({
+      name: "Blur edit",
+      ui: { canvasZoom: zoom }
+    });
+    expect(clearTimer).toHaveBeenCalledWith(zoomTimer);
+    expect(hook.current.writeLocked).toBe(true);
+    complete.resolve();
+    await switching;
+    await vi.waitFor(() => expect(hook.current.writeLocked).toBe(false));
+    expect(hook.current.patch.id).toBe(patch.id);
+    if (result === "failure") {
+      expect(hook.current.zoom).toBe(zoom);
+      expect(hook.current.patch.ui.canvasZoom).toBe(zoom);
+    } else expect(hook.current.patch.ui.canvasZoom).toBe(patch.ui.canvasZoom);
+  });
+
   it.each(["success", "failure"])("seals only the final snapshot and resumes editing on %s", async (result) => {
     const options = createOptions();
-    const ready = deferred();
-    const snapshot = deferred<RecentProjectSnapshot>();
-    const complete = deferred();
-    vi.mocked(saveProjectSwitch).mockImplementationOnce(async (getPrevious) => {
-      await ready.promise;
-      const previous = getPrevious();
-      snapshot.resolve(previous);
-      await complete.promise;
-      if (result === "failure") throw new Error("Storage full");
-      return previous;
-    });
+    const { ready, snapshot, complete } = delayProjectSwitch(result);
     const patchNameById = new Map<string, string>();
     const hook = mountHook(() => {
       const active = useActiveProject();
