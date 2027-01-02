@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanvasViewport } from "@/hooks/app/useCanvasViewport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { PatchHostPortOverlay } from "@/components/patch/PatchHostPortOverlay";
@@ -69,6 +70,7 @@ export function PatchEditorStage(props: PatchEditorStageProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  useCanvasViewport(scrollRef);
   const pointerCanvasFocusRef = useRef(false);
   const popoverOpenedByPointerRef = useRef(false);
   const clearKeyboardFocusAfterPointerPopoverToggleRef = useRef(false);

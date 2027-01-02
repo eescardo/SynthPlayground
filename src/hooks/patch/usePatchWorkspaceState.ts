@@ -38,6 +38,7 @@ import { PatchValidationIssue, Patch } from "@/types/patch";
 import { ProjectAssetLibrary } from "@/types/assets";
 
 interface UsePatchWorkspaceStateOptions {
+  previewPitchState: [string, Dispatch<SetStateAction<string>>];
   project: Project;
   projectAssets: ProjectAssetLibrary;
   selectedTrack?: Track;
@@ -55,6 +56,7 @@ interface UsePatchWorkspaceStateOptions {
 
 export function usePatchWorkspaceState(options: UsePatchWorkspaceStateOptions) {
   const { interaction } = useComposerInteraction();
+  const [previewPitch, setPreviewPitch] = options.previewPitchState;
   const {
     project,
     projectAssets,
@@ -150,15 +152,14 @@ export function usePatchWorkspaceState(options: UsePatchWorkspaceStateOptions) {
     previewCaptureByProbeId: latestPreviewCaptureByProbeId,
     previewProgress,
     previewPatchById,
-    previewPitch,
     previewPitchPickerOpen,
     releaseHeldPatchPreview,
     previewSelectedPatchNow,
     schedulePatchPreview,
-    setPreviewPitch,
     setPreviewPitchPickerOpen,
     startHeldPatchPreview
   } = usePatchWorkspacePreview({
+    previewPitch,
     project,
     projectAssets,
     selectedPatch: workspacePatch ?? selectedPatch,

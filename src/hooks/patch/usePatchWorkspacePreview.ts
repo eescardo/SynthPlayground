@@ -67,6 +67,7 @@ export const buildPatchedPreviewProject = (
 };
 
 interface UsePatchWorkspacePreviewOptions {
+  previewPitch?: string;
   project: Project;
   projectAssets: ProjectAssetLibrary;
   selectedPatch?: Patch;
@@ -89,7 +90,7 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
     setRuntimeError
   } = options;
   const audioProject = toAudioProject(project);
-  const [previewPitch, setPreviewPitch] = useState(DEFAULT_NOTE_PITCH);
+  const previewPitch = options.previewPitch ?? DEFAULT_NOTE_PITCH;
   const [previewPitchPickerOpen, setPreviewPitchPickerOpen] = useState(false);
   const [pendingPreview, setPendingPreview] = useState<{
     patchId: string;
@@ -299,12 +300,10 @@ export function usePatchWorkspacePreview(options: UsePatchWorkspacePreviewOption
     previewCaptureByProbeId,
     previewProgress,
     previewPatchById,
-    previewPitch,
     previewPitchPickerOpen,
     releaseHeldPatchPreview,
     previewSelectedPatchNow,
     schedulePatchPreview,
-    setPreviewPitch,
     setPreviewPitchPickerOpen,
     startHeldPatchPreview
   };

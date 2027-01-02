@@ -48,6 +48,14 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       await expect(projects).toBeFocused();
       await expect(page.getByRole("status", { name: "Composer mode" })).toHaveText("Editing");
 
+      await page.keyboard.press("+");
+      const pitch = page.getByRole("button", { name: "Placement pitch C4+25", exact: true });
+      await expect(pitch).toBeVisible();
+      const timeline = page.locator(".track-canvas-shell");
+      const offset = await timeline.evaluate((element) => {
+        element.scrollLeft = 120;
+        return element.scrollLeft;
+      });
       await tempo.fill("131");
       const tempoBox = (await tempo.boundingBox())!;
       await projects.click();
@@ -76,6 +84,8 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       await expect(prompt).toBeHidden();
       await expect(projects).toBeFocused();
       await expect(page.locator(".transport-project-name")).toHaveText("Variation");
+      await expect(pitch).toBeVisible();
+      await expect.poll(() => timeline.evaluate((element) => element.scrollLeft)).toBe(offset);
       const copy = await readActiveProject(page);
       expect(copy.id).not.toBe(project.id);
       expect(copy.global.tempo).toBe(131);

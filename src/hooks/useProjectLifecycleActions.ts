@@ -110,12 +110,10 @@ export const useProjectLifecycleActions = ({
 
   const activateProjectSnapshot = useCallback(
     (nextProject: Project, nextAssets: ProjectAssetLibrary = createEmptyProjectAssetLibrary()) => {
-      clearTransientComposerUi();
       resetProjectState(nextProject, nextAssets);
-      setSelectedTrackId(nextProject.tracks[0]?.id);
       audioEngineRef.current?.replaceProject({ project: toAudioProject(nextProject), runtimeAssets: nextAssets });
     },
-    [audioEngineRef, clearTransientComposerUi, resetProjectState, setSelectedTrackId]
+    [audioEngineRef, resetProjectState]
   );
 
   const switchToProject = useCallback(

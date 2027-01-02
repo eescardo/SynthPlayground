@@ -16,11 +16,10 @@ import type { useNoteEditor } from "@/hooks/useNoteEditor";
 import type { getProjectPresetUpdateSummary } from "@/lib/patch/source";
 import type { Project, Note } from "@/types/music";
 
-type AppRootOverlaysProps = Pick<
-  ReturnType<typeof useWasmReadiness>,
-  "wasmReady" | "browserCompatibilityIssue" | "setBrowserCompatibilityIssue"
+type ProjectOverlaysProps = Pick<
+  ReturnType<typeof useLoopSettings>,
+  "loopConflictDialog" | "clearLoopConflictDialog" | "applyLoopSettings"
 > &
-  Pick<ReturnType<typeof useLoopSettings>, "loopConflictDialog" | "clearLoopConflictDialog" | "applyLoopSettings"> &
   Pick<
     ReturnType<typeof useExplodeSelectionDialog>,
     "explodeSelectionDialogState" | "setExplodeSelectionDialogState" | "closeExplodeSelectionDialog"
@@ -49,10 +48,7 @@ type AppRootOverlaysProps = Pick<
     updateAllPresetUpdates: () => void;
   };
 
-export function AppRootOverlays({
-  wasmReady,
-  browserCompatibilityIssue,
-  setBrowserCompatibilityIssue,
+export function ProjectOverlays({
   loopConflictDialog,
   trackNameById,
   clearLoopConflictDialog,
@@ -76,18 +72,9 @@ export function AppRootOverlays({
   presetUpdateSummary,
   dismissPresetUpdatePrompt,
   updateAllPresetUpdates
-}: AppRootOverlaysProps) {
-  const rendererLabel = wasmReady ? "wasm" : "wasm (loading)";
-  const showDebugOverlay = process.env.NODE_ENV === "development";
+}: ProjectOverlaysProps) {
   return (
     <>
-      {showDebugOverlay && <AudioDebugPanel rendererLabel={rendererLabel} />}
-
-      <BrowserCompatibilityDialog
-        issue={browserCompatibilityIssue}
-        onClose={() => setBrowserCompatibilityIssue(null)}
-      />
-
       {loopConflictDialog && (
         <LoopConflictDialog
           conflicts={loopConflictDialog.conflicts}
@@ -166,6 +153,25 @@ export function AppRootOverlays({
         summary={presetUpdateSummary}
         onCancel={dismissPresetUpdatePrompt}
         onUpdateAll={updateAllPresetUpdates}
+      />
+    </>
+  );
+}
+
+export function AppRootOverlays({
+  wasmReady,
+  browserCompatibilityIssue,
+  setBrowserCompatibilityIssue
+}: ReturnType<typeof useWasmReadiness>) {
+  const rendererLabel = wasmReady ? "wasm" : "wasm (loading)";
+  const showDebugOverlay = process.env.NODE_ENV === "development";
+  return (
+    <>
+      {showDebugOverlay && <AudioDebugPanel rendererLabel={rendererLabel} />}
+
+      <BrowserCompatibilityDialog
+        issue={browserCompatibilityIssue}
+        onClose={() => setBrowserCompatibilityIssue(null)}
       />
     </>
   );

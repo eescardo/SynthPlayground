@@ -123,6 +123,8 @@ export const SCREENSHOT_SCENARIO_DEFINITIONS: Record<ScreenshotScenario, Screens
           await savePageScreenshot(page, outputPath.replace(/\.png$/, "-cloning.png"));
         });
         await expect(menu).toBeHidden();
+        await expect(page.getByRole("button", { name: "Projects", exact: true })).toBeFocused();
+        await expect(page.locator(".transport-project-name")).toContainText("(Copy)");
       }
     }
   },

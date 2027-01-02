@@ -1,9 +1,17 @@
 "use client";
 
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useImperativeHandle
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { toAudioProject } from "@/audio/audioProject";
-import { AudioEngine } from "@/audio/engine";
 import { ComposerControllerProps } from "@/components/app/ComposerController";
 import {
   createComposerPrimaryActions,
@@ -11,9 +19,7 @@ import {
   createComposerTimelineActions,
   createTrackCanvasActionGroups
 } from "@/components/app/appRootViewModels";
-import { useProjectMenu } from "@/components/composer/useProjectMenu";
-import { downloadJsonFile } from "@/lib/browserDownloads";
-import { getProjectTimelineEndBeat, getTrackPreviewStateAtBeat } from "@/lib/macroAutomation";
+import { getTrackPreviewStateAtBeat } from "@/lib/macroAutomation";
 import {
   BeatRange,
   clearEditorSelection,
@@ -29,8 +35,7 @@ import { getSingleSelectedTrackNote } from "@/lib/composerKeyboardNavigation";
 import { compilePatchPlan, validatePatch } from "@/lib/patch/validation";
 import { renameProjectInProject } from "@/lib/projectManagement";
 import { useAppPresetUpdates } from "@/hooks/app/useAppPresetUpdates";
-import { exportProjectToJson } from "@/lib/projectSerde";
-import { createSproutError, reportSproutErrorToConsole, toError } from "@/lib/sproutErrors";
+import { createSproutError, toError } from "@/lib/sproutErrors";
 import { buildMissingSampleAssetIssues } from "@/lib/sampleAssetLibrary";
 import { useNoteEditor } from "@/hooks/useNoteEditor";
 import { useLoopSettings } from "@/hooks/useLoopSettings";
@@ -39,12 +44,7 @@ import { useEditorClipboardEvents } from "@/hooks/useEditorClipboardEvents";
 import { useEditActionKeyboardShortcuts } from "@/hooks/useEditActionKeyboardShortcuts";
 import { useDismissiblePopover } from "@/hooks/useDismissiblePopover";
 import { useComposerTransientUi } from "@/hooks/useComposerTransientUi";
-import { useNoteClipboard } from "@/hooks/useNoteClipboard";
 import { usePlatformShortcuts } from "@/hooks/usePlatformShortcuts";
-import { usePlaybackController } from "@/hooks/usePlaybackController";
-import { useProjectLifecycleActions } from "@/hooks/useProjectLifecycleActions";
-import { useProjectRecents } from "@/hooks/useProjectRecents";
-import { useProjectAudioActions } from "@/hooks/useProjectAudioActions";
 import { useTrackMacroPanelState } from "@/hooks/useTrackMacroPanelState";
 import { useRecordingController } from "@/hooks/useRecordingController";
 import { useSelectionClipboardActions } from "@/hooks/useSelectionClipboardActions";
@@ -52,8 +52,6 @@ import { useComposerTimelineActionsPopover } from "@/hooks/useComposerTimelineAc
 import { useAppPitchPickerActions, useAppPitchPickerHotkeys } from "@/hooks/app/useAppPitchPicker";
 import { useHardwareNavigation } from "@/hooks/useHardwareNavigation";
 import { useHardwareNavigationPreview } from "@/hooks/useHardwareNavigationPreview";
-import { useAppBootstrap, useProjectAutosave } from "@/hooks/app/useAppBootstrap";
-import { useWasmReadiness } from "@/hooks/app/useWasmReadiness";
 import { usePatchFiles } from "@/hooks/patch/usePatchFiles";
 import type { UsePatchWorkspaceControllerOptions } from "@/hooks/patch/usePatchWorkspaceController";
 import { usePatchWorkspaceState } from "@/hooks/patch/usePatchWorkspaceState";
@@ -61,10 +59,11 @@ import { useTrackMacroAutomationActions } from "@/hooks/tracks/useTrackMacroAuto
 import { useTrackHostAutomationActions } from "@/hooks/tracks/useTrackHostAutomationActions";
 import { PatchValidationIssue } from "@/types/patch";
 import { useAppProjectHistory } from "@/hooks/app/useAppProjectHistory";
-import { useAppProjectChanges } from "@/hooks/app/useAppProjectChanges";
 import { useAppTrackEditing } from "@/hooks/app/useAppTrackEditing";
 import { useAppSelectionModel, useAppSelectionEffects } from "@/hooks/app/useAppSelectionModel";
-import { AppRootOverlays } from "@/components/app/AppRootOverlays";
+import { AppRootOverlays, ProjectOverlays } from "@/components/app/AppRootOverlays";
+import { CanvasViewportContext, useRouteViewport } from "@/hooks/app/useCanvasViewport";
+import { useProjectHost } from "@/hooks/app/useProjectHost";
 import { ComposerInteractionProvider, useComposerInteraction } from "@/components/app/ComposerInteraction";
 
 interface AppRootContextValue {
@@ -91,16 +90,46 @@ export function AppRoot({ children }: { children: ReactNode }) {
 }
 
 function AppRootState({ children }: { children: ReactNode }) {
+  const host = useProjectHost();
+  const viewport = useRouteViewport();
+  if (!host.session.ready) return <main className="loading">Loading...</main>;
+  return (
+    <main className="app">
+      <CanvasViewportContext.Provider value={viewport}>
+        <ProjectEditor key={host.session.revision} host={host}>
+          {children}
+        </ProjectEditor>
+      </CanvasViewportContext.Provider>
+      {host.cloneDialog}
+      <AppRootOverlays {...host.wasm} />
+    </main>
+  );
+}
+
+// Both workspace routes share the same editor. Only activation replaces it,
+// including when a previous project is reopened with matching track and patch IDs.
+function ProjectEditor({ children, host }: { children: ReactNode; host: ReturnType<typeof useProjectHost> }) {
+  const { session, transport, audioEngineRef, commitProjectChange, projectMenuProps, clearCurrentProject } = host;
+  const {
+    project,
+    projectAssets,
+    selectedTrackId,
+    setSelectedTrackId,
+    setProjectAssets,
+    setProjectHistory,
+    ready,
+    runtimeError,
+    setRuntimeError
+  } = session;
+  const { playing, setPlaying, playheadBeat, setPlayheadBeat, userCueBeat, setUserCueBeat, playback, playbackEndBeat } =
+    transport;
+  const { wasmReady } = host.wasm;
+  const { exportingAudio, exportAudio, setTrackVolume, setTrackPan } = host.audioActions;
   const { interaction } = useComposerInteraction();
-  const [playing, setPlaying] = useState(false);
-  const [playheadBeat, setPlayheadBeat] = useState(0);
-  const [userCueBeat, setUserCueBeat] = useState(0);
   const [editorSelection, setEditorSelection] = useState(createEmptyEditorSelection);
   const clearEditorSelectionState = useCallback(() => {
     setEditorSelection(clearEditorSelection());
   }, []);
-  const { recentProjects, setRecentProjects, refreshRecentProjects, refreshFailed, setRefreshFailed } =
-    useProjectRecents();
   const {
     clearTransientComposerUi,
     patchRemovalDialog,
@@ -114,47 +143,16 @@ function AppRootState({ children }: { children: ReactNode }) {
   } = useComposerTransientUi({
     onClearEditorSelection: clearEditorSelectionState
   });
-  const {
-    project,
-    projectAssets,
-    ready,
-    runtimeError,
-    selectedTrackId,
-    setProjectAssets,
-    setProjectHistory,
-    setRuntimeError,
-    setSelectedTrackId
-  } = useAppBootstrap({ setRecentProjects, setRefreshFailed });
-  const { browserCompatibilityIssue, setBrowserCompatibilityIssue, wasmReady } = useWasmReadiness({
-    ready,
-    setRuntimeError
-  });
-
-  useEffect(() => {
-    if (!runtimeError) {
-      return;
-    }
-    reportSproutErrorToConsole(runtimeError);
-  }, [runtimeError]);
-
   const router = useRouter();
   const pathname = usePathname();
-  const audioEngineRef = useRef<AudioEngine | null>(null);
-  const recordingStopSessionRef = useRef<(finalBeat?: number) => void>(() => {});
-  const recordingHandleBeatRef = useRef<(beat: number) => void>(() => {});
   const keepSelectionPopoverCollapsedRef = useRef(false);
-  const audioProject = useMemo(() => toAudioProject(project), [project]);
-  const renderProject = useMemo(
-    () => ({ project: audioProject, runtimeAssets: projectAssets }),
-    [audioProject, projectAssets]
-  );
   const {
     noteClipboardPayload,
     setNoteClipboardPayload,
     writeClipboardPayload,
     clearNoteClipboard,
     syncNoteClipboardPayload
-  } = useNoteClipboard();
+  } = host.clipboard;
   const { isDeleteShortcutKey } = usePlatformShortcuts();
   const selectedTrack = useMemo(
     () => project.tracks.find((track) => track.id === selectedTrackId) ?? project.tracks[0],
@@ -193,12 +191,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     [patchValidationById, project.patches]
   );
 
-  const { resetProjectState, undoProject, redoProject } = useAppProjectHistory({
-    setProjectHistory,
-    setProjectAssets
-  });
-  const { commitProjectChange } = useAppProjectChanges({ project, setProjectHistory });
-
+  const { undoProject, redoProject } = useAppProjectHistory({ setProjectHistory });
   const { presetUpdateSummary, showPresetUpdatePrompt, dismissPresetUpdatePrompt, updateAllPresetUpdates } =
     useAppPresetUpdates({ project, ready, commitProjectChange });
 
@@ -207,6 +200,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     projectAssets,
     selectedTrack,
     validationIssuesByPatchId: patchValidationById,
+    previewPitchState: host.previewPitchState,
     commitProjectChange,
     audioEngineRef,
     playing,
@@ -218,9 +212,6 @@ function AppRootState({ children }: { children: ReactNode }) {
   const validationIssues = patchWorkspace.validationIssues;
   const selectedPatchHasErrors = patchWorkspace.selectedPatchHasErrors;
 
-  const playbackEndBeat = useMemo(() => {
-    return getProjectTimelineEndBeat(project);
-  }, [project]);
   const clampTimelineBeat = useCallback(
     (beat: number) => Math.min(playbackEndBeat, Math.max(0, beat)),
     [playbackEndBeat]
@@ -282,22 +273,6 @@ function AppRootState({ children }: { children: ReactNode }) {
     }
   }, [selectedPatch, selectedPatchHasErrors, validationIssues]);
 
-  useEffect(() => {
-    if (!ready) return;
-    if (!audioEngineRef.current) {
-      audioEngineRef.current = new AudioEngine();
-    }
-    audioEngineRef.current.setRuntimeErrorListener(setRuntimeError);
-    audioEngineRef.current.syncProjectSnapshot(renderProject, { syncToWorklet: !playing });
-  }, [playing, ready, renderProject, setRuntimeError]);
-
-  useEffect(() => {
-    return () => {
-      audioEngineRef.current?.dispose();
-      audioEngineRef.current = null;
-    };
-  }, []);
-
   useAppSelectionEffects({
     project,
     editorSelection,
@@ -313,21 +288,6 @@ function AppRootState({ children }: { children: ReactNode }) {
   });
 
   const { upsertNote, updateNote, deleteNote } = useNoteEditor({ commitProjectChange });
-
-  const playback = usePlaybackController({
-    project,
-    renderProject,
-    playbackEndBeat,
-    userCueBeat,
-    playheadBeat,
-    wasmReady,
-    audioEngineRef,
-    setPlaying,
-    setPlayheadBeat,
-    setRuntimeError,
-    onStopRecordingSession: (finalBeat: number | undefined) => recordingStopSessionRef.current(finalBeat),
-    onHandleRecordingBeat: (beat: number) => recordingHandleBeatRef.current(beat)
-  });
 
   const recording = useRecordingController({
     composerActive: !pathname.endsWith("/patch-workspace"),
@@ -350,23 +310,12 @@ function AppRootState({ children }: { children: ReactNode }) {
     }
   });
 
-  recordingStopSessionRef.current = recording.stopRecordSession;
-  recordingHandleBeatRef.current = recording.handlePlayheadBeat;
-
   // Browser history can bypass the disabled Workspace button and navigation guard.
   // Never leave a recording session alive without its composer controls.
   const { stopPlayback } = playback;
   useEffect(() => {
     if (pathname.endsWith("/patch-workspace") && recording.recordingActive) stopPlayback();
   }, [pathname, stopPlayback, recording.recordingActive]);
-
-  const { exportingAudio, exportAudio, setTrackVolume, setTrackPan } = useProjectAudioActions({
-    project,
-    projectAssets,
-    audioEngineRef,
-    commitProjectChange,
-    setRuntimeError
-  });
 
   const { previewNoteForPitchPicker, openPitchPicker, closePitchPicker } = useAppPitchPickerActions({
     project,
@@ -399,7 +348,7 @@ function AppRootState({ children }: { children: ReactNode }) {
         });
       }
     },
-    [clampTimelineBeat, playback, playing, setPitchPicker, setRuntimeError]
+    [clampTimelineBeat, playback, playing, setPitchPicker, setRuntimeError, setPlayheadBeat, setUserCueBeat]
   );
   const setPlayheadPreservingSelection = useCallback(
     (beat: number) => {
@@ -408,13 +357,8 @@ function AppRootState({ children }: { children: ReactNode }) {
       setPlayheadBeat(clampedBeat);
       setPitchPicker(null);
     },
-    [clampTimelineBeat, setPitchPicker]
+    [clampTimelineBeat, setPitchPicker, setPlayheadBeat, setUserCueBeat]
   );
-  useEffect(() => {
-    setPlayheadBeat((current) => Math.min(current, playbackEndBeat));
-    setUserCueBeat((current) => Math.min(current, playbackEndBeat));
-  }, [playbackEndBeat]);
-
   const setContentSelectionWithPopoverBehavior = useCallback(
     (selection: ContentSelection, options?: { keepCollapsed?: boolean }) => {
       keepSelectionPopoverCollapsedRef.current = Boolean(options?.keepCollapsed);
@@ -622,13 +566,6 @@ function AppRootState({ children }: { children: ReactNode }) {
     patchWorkspace
   });
 
-  const exportJson = () => {
-    downloadJsonFile(
-      exportProjectToJson(project, projectAssets),
-      `${project.name.replace(/\s+/g, "_").toLowerCase()}.json`
-    );
-  };
-
   const {
     addTrack,
     renameTrack,
@@ -670,23 +607,6 @@ function AppRootState({ children }: { children: ReactNode }) {
 
   const pitchPickerTrack = pitchPicker ? project.tracks.find((track) => track.id === pitchPicker.trackId) : undefined;
   const pitchPickerNote = pitchPickerTrack?.notes.find((note) => note.id === pitchPicker?.noteId);
-  const { clearCurrentProject, ...projectLifecycle } = useProjectLifecycleActions({
-    project,
-    projectAssets,
-    recentProjects,
-    audioEngineRef,
-    playback,
-    commitProjectChange,
-    resetProjectState,
-    refreshRecentProjects,
-    refreshFailed,
-    setRefreshFailed,
-    setRecentProjects,
-    setSelectedTrackId,
-    setRuntimeError,
-    clearTransientComposerUi
-  });
-  useProjectAutosave(project, projectAssets, ready && !projectLifecycle.autosavePaused);
   const workspaceView = pathname.endsWith("/patch-workspace") ? "patch-workspace" : "composer";
   const selectedPitchPreviewNote = useMemo(
     () => (workspaceView === "composer" ? getSingleSelectedTrackNote(project.tracks, selectedContent) : null),
@@ -778,17 +698,16 @@ function AppRootState({ children }: { children: ReactNode }) {
     setRuntimeError
   });
 
-  const { projectMenuProps, cloneDialog } = useProjectMenu({
-    ...projectLifecycle,
-    projectName: project.name,
-    cloneDisabled: recording.recordingActive,
-    releaseHeldNotes: () => {
+  useImperativeHandle(host.editorRef, () => ({
+    stopRecordSession: recording.stopRecordSession,
+    handlePlayheadBeat: recording.handlePlayheadBeat,
+    clearTransientComposerUi,
+    releaseHeldNotes() {
       hardwareNavigation.releaseHeldNotes();
       recording.releaseRecordedNotes();
-    },
-    recentProjects,
-    exportJson
-  });
+    }
+  }));
+
   const patchFiles = usePatchFiles({
     assets: projectAssets,
     setProjectAssets,
@@ -798,7 +717,7 @@ function AppRootState({ children }: { children: ReactNode }) {
     setRuntimeError
   });
 
-  if (!ready || !selectedTrack || !selectedPatch) return <main className="loading">Loading...</main>;
+  if (!selectedTrack || !selectedPatch) return <div className="loading">Loading...</div>;
   const trackCanvasActionGroups = createTrackCanvasActionGroups({
     selectedTrack: {
       instrumentPatchId: selectedTrack.instrumentPatchId,
@@ -955,38 +874,32 @@ function AppRootState({ children }: { children: ReactNode }) {
   };
   return (
     <AppRootContext.Provider value={contextValue}>
-      <main className="app">
-        {children}
-        {cloneDialog}
-        <AppRootOverlays
-          wasmReady={wasmReady}
-          browserCompatibilityIssue={browserCompatibilityIssue}
-          setBrowserCompatibilityIssue={setBrowserCompatibilityIssue}
-          loopConflictDialog={loopConflictDialog}
-          trackNameById={trackNameById}
-          clearLoopConflictDialog={clearLoopConflictDialog}
-          applyLoopSettings={applyLoopSettings}
-          explodeSelectionDialogState={explodeSelectionDialogState}
-          setExplodeSelectionDialogState={setExplodeSelectionDialogState}
-          closeExplodeSelectionDialog={closeExplodeSelectionDialog}
-          confirmExplodeSelection={confirmExplodeSelection}
-          pitchPicker={pitchPicker}
-          pitchPickerNote={pitchPickerNote}
-          patchWorkspace={patchWorkspace}
-          workspaceView={workspaceView}
-          closePitchPicker={closePitchPicker}
-          updateNote={updateNote}
-          previewNoteForPitchPicker={previewNoteForPitchPicker}
-          patchRemovalDialog={patchRemovalDialog}
-          project={project}
-          setPatchRemovalDialog={setPatchRemovalDialog}
-          confirmRemovePatch={confirmRemovePatch}
-          showPresetUpdatePrompt={showPresetUpdatePrompt}
-          presetUpdateSummary={presetUpdateSummary}
-          dismissPresetUpdatePrompt={dismissPresetUpdatePrompt}
-          updateAllPresetUpdates={updateAllPresetUpdates}
-        />
-      </main>
+      {children}
+      <ProjectOverlays
+        loopConflictDialog={loopConflictDialog}
+        trackNameById={trackNameById}
+        clearLoopConflictDialog={clearLoopConflictDialog}
+        applyLoopSettings={applyLoopSettings}
+        explodeSelectionDialogState={explodeSelectionDialogState}
+        setExplodeSelectionDialogState={setExplodeSelectionDialogState}
+        closeExplodeSelectionDialog={closeExplodeSelectionDialog}
+        confirmExplodeSelection={confirmExplodeSelection}
+        pitchPicker={pitchPicker}
+        pitchPickerNote={pitchPickerNote}
+        patchWorkspace={patchWorkspace}
+        workspaceView={workspaceView}
+        closePitchPicker={closePitchPicker}
+        updateNote={updateNote}
+        previewNoteForPitchPicker={previewNoteForPitchPicker}
+        patchRemovalDialog={patchRemovalDialog}
+        project={project}
+        setPatchRemovalDialog={setPatchRemovalDialog}
+        confirmRemovePatch={confirmRemovePatch}
+        showPresetUpdatePrompt={showPresetUpdatePrompt}
+        presetUpdateSummary={presetUpdateSummary}
+        dismissPresetUpdatePrompt={dismissPresetUpdatePrompt}
+        updateAllPresetUpdates={updateAllPresetUpdates}
+      />
     </AppRootContext.Provider>
   );
 }
