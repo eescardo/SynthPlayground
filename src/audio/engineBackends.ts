@@ -447,6 +447,14 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
     }
   }
 
+  private async ensureTransportRunning(generation: number): Promise<void> {
+    try {
+      await this.ensureRunning();
+    } catch (error) {
+      if (generation === this.transportGeneration) throw error;
+    }
+  }
+
   setRuntimeErrorListener(listener: ((error: SproutError) => void) | null): void {
     this.runtimeErrorListener = listener;
   }
@@ -495,7 +503,7 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
       this.recordingTrackId = options.recordingTrackId;
     }
     const generation = ++this.transportGeneration;
-    await this.ensureRunning();
+    await this.ensureTransportRunning(generation);
     if (generation !== this.transportGeneration || !this.context || !this.worklet || !this.project) {
       return;
     }
@@ -617,7 +625,7 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
 
   async recordNoteOn(trackId: string, noteId: string, pitchVoct: number, velocity = 0.9): Promise<number> {
     const generation = this.transportGeneration;
-    await this.ensureRunning();
+    await this.ensureTransportRunning(generation);
     if (generation !== this.transportGeneration || !this.worklet || !this.isPlaying) {
       return 0;
     }
@@ -684,7 +692,7 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
     }
 
     const generation = this.transportGeneration;
-    await this.ensureRunning();
+    await this.ensureTransportRunning(generation);
     if (generation !== this.transportGeneration || !this.worklet) {
       return;
     }

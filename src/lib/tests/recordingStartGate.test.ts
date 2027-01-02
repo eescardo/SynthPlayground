@@ -3,7 +3,7 @@ import {
   beginRecordingStart,
   cancelRecordingStart,
   claimRecordingPlaybackStart,
-  completeRecordingPlaybackStart,
+  isRecordingStartCurrent,
   createRecordingStartGate
 } from "@/lib/recordingStartGate";
 
@@ -17,15 +17,10 @@ describe("recording start gate", () => {
     const secondToken = beginRecordingStart(gate);
     expect(claimRecordingPlaybackStart(gate, secondToken)).toBe(true);
 
-    expect(completeRecordingPlaybackStart(gate, firstToken)).toEqual({
-      current: false,
-      ownsPlaybackStart: false
-    });
-    expect(gate.playbackStartToken).toBe(secondToken);
-    expect(completeRecordingPlaybackStart(gate, secondToken)).toEqual({
-      current: true,
-      ownsPlaybackStart: true
-    });
+    expect(isRecordingStartCurrent(gate, firstToken)).toBe(false);
+    expect(claimRecordingPlaybackStart(gate, firstToken)).toBe(false);
+    expect(isRecordingStartCurrent(gate, secondToken)).toBe(true);
+    expect(claimRecordingPlaybackStart(gate, secondToken)).toBe(false);
   });
 
   it("does not launch the same count-in playback start twice", () => {
@@ -36,16 +31,12 @@ describe("recording start gate", () => {
     expect(claimRecordingPlaybackStart(gate, token)).toBe(false);
   });
 
-  it("lets a cancelled stale start clean up only while it still owns the in-flight playback start", () => {
+  it("ignores both count-in ticks and completions after cancellation", () => {
     const gate = createRecordingStartGate();
     const token = beginRecordingStart(gate);
-    expect(claimRecordingPlaybackStart(gate, token)).toBe(true);
-
     cancelRecordingStart(gate);
 
-    expect(completeRecordingPlaybackStart(gate, token)).toEqual({
-      current: false,
-      ownsPlaybackStart: true
-    });
+    expect(claimRecordingPlaybackStart(gate, token)).toBe(false);
+    expect(isRecordingStartCurrent(gate, token)).toBe(false);
   });
 });

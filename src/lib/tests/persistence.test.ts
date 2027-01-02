@@ -39,15 +39,14 @@ const createProject = (overrides: Partial<Project> = {}): Project => ({
   ...overrides
 });
 
-const createAssets = (overrides: Partial<ProjectAssetLibrary> = {}): ProjectAssetLibrary => ({
+const createAssets = (id = "sample"): ProjectAssetLibrary => ({
   samplePlayerById: {
     sampleAsset_1: {
       version: 2,
-      name: "sample.wav",
+      name: `${id}.wav`,
       sampleRate: 48000,
-      samples: new Float32Array([0, 0.5])
-    },
-    ...overrides.samplePlayerById
+      samples: new Float32Array([...id].map((char) => char.charCodeAt(0) / 128))
+    }
   }
 });
 
@@ -159,7 +158,7 @@ describe("persistence", () => {
     await expect(loadProjectState()).resolves.toEqual({ project, assets });
   });
 
-  const snapshot = (id: string) => ({ project: createProject({ id, name: id }), assets: createAssets() });
+  const snapshot = (id: string) => ({ project: createProject({ id, name: id }), assets: createAssets(id) });
   const seedFullRecents = (db: ReturnType<typeof createMockDb>) => {
     const entries = Array.from({ length: 8 }, (_, i) => snapshot("p" + i));
     for (const entry of entries) {
@@ -171,7 +170,7 @@ describe("persistence", () => {
       entries.map(({ project: { id, name, updatedAt } }) => ({ id, name, updatedAt }))
     );
     db.stores.projects.set("active", snapshot("source").project);
-    db.stores.project_assets.set("active_assets", createAssets());
+    db.stores.project_assets.set("active_assets", snapshot("source").assets);
   };
 
   it.each(["recent:source", "recent_projects", "active", "active_assets"])(
@@ -211,12 +210,10 @@ describe("persistence", () => {
     expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(await loadProjectState()).toEqual(snapshot(id));
     const recent = await loadRecentProjectSnapshots();
-    expect(recent.map((entry) => entry.project.id)).toEqual(
-      ["source", "p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"].filter((x) => x !== id).slice(0, 8)
-    );
+    const expected = ["source", "p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"].filter((x) => x !== id).slice(0, 8);
+    expect(recent).toEqual(expected.map(snapshot));
     const removed = id === "clone" ? "p7" : id;
     expect(db.stores.projects.has("recent:" + removed)).toBe(false);
     expect(db.stores.project_assets.has("recent:" + removed)).toBe(false);
-    expect(recent[0]).toEqual(snapshot("source"));
   });
 });

@@ -8,8 +8,8 @@ import { createDefaultProject } from "@/lib/patch/presets";
 import { createRecordingStartGate } from "@/lib/recordingStartGate";
 import { mountHook } from "./mountHook";
 
-it.each(["recording", "playback", "none"])(
-  "stops canceled startup only if no new editor claimed playback (replacement: %s)",
+it.each(["recording", "playback", "preview", "none", "stale error", "current error"])(
+  "only lets current recording starts update the shared transport and errors (%s)",
   async (replacement) => {
     let now = 0;
     let tick!: () => void;
@@ -20,12 +20,15 @@ it.each(["recording", "playback", "none"])(
     });
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
 
-    const engine = { stop: vi.fn(), setRecordingTrack: vi.fn() };
+    const engine = { previewNote: vi.fn(), stop: vi.fn(), setRecordingTrack: vi.fn() };
     const audioEngineRef = { current: engine as unknown as AudioEngine };
     const recordingStartGateRef = { current: createRecordingStartGate() };
     const setPlaying = vi.fn();
+    const setRuntimeError = vi.fn();
     let finishFirst!: () => void;
-    const first = new Promise<void>((resolve) => {
+    let failFirst!: (error: Error) => void;
+    const first = new Promise<void>((resolve, reject) => {
+      failFirst = reject;
       finishFirst = resolve;
     });
     const begin = vi.fn(async () => {}).mockReturnValueOnce(first);
@@ -50,7 +53,7 @@ it.each(["recording", "playback", "none"])(
           updateNote: vi.fn(),
           setPlaying,
           setPlayheadBeat: vi.fn(),
-          setRuntimeError: vi.fn(),
+          setRuntimeError,
           onBeginRecordingPlayback: begin
         })
       }),
@@ -64,6 +67,14 @@ it.each(["recording", "playback", "none"])(
 
     finishCountIn();
     expect(begin).toHaveBeenCalledOnce();
+    if (replacement === "current error") {
+      failFirst(new Error("Cannot resume"));
+      await vi.waitFor(() =>
+        expect(setRuntimeError).toHaveBeenCalledWith(expect.objectContaining({ code: "start_playback_failed" }))
+      );
+      expect(hook.current.interaction.getMode()).toBe("editing");
+      return;
+    }
     flushSync(() => hook.current.stopRecordSession());
     project = createDefaultProject();
     revision++;
@@ -75,12 +86,16 @@ it.each(["recording", "playback", "none"])(
       expect(setPlaying).toHaveBeenCalledWith(true);
     } else if (replacement === "playback") {
       flushSync(() => hook.current.interaction.startTransport("playback"));
+    } else if (replacement === "preview") {
+      await engine.previewNote(project.tracks[0].id, 0, 1);
     }
 
-    finishFirst();
-    await first;
-    expect(engine.stop).toHaveBeenCalledTimes(replacement === "none" ? 1 : 0);
-    if (replacement === "playback") expect(setPlaying).not.toHaveBeenCalled();
-    else expect(setPlaying).toHaveBeenCalledExactlyOnceWith(replacement === "recording");
+    if (replacement === "stale error") failFirst(new Error("Old project failed"));
+    else finishFirst();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(engine.stop).not.toHaveBeenCalled();
+    expect(setRuntimeError).not.toHaveBeenCalled();
+    if (replacement === "recording") expect(setPlaying).toHaveBeenCalledExactlyOnceWith(true);
+    else expect(setPlaying).not.toHaveBeenCalled();
   }
 );

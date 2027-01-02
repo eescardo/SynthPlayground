@@ -117,6 +117,31 @@ describe("project lifecycle", () => {
     expect(actions.resetProjectState).not.toHaveBeenCalled();
   });
 
+  it("clears a failed open on successful activation, while a Recents retry only clears its warning", async () => {
+    const actions = setup(true);
+    vi.mocked(saveProjectSwitch).mockRejectedValueOnce(new Error("Storage full"));
+    await actions.current.openRecentProject("old");
+    const failure = actions.setRuntimeError.mock.lastCall![0];
+    expect(failure.code).toBe("open_recent_failed");
+
+    await actions.current.retryRecentProjects!();
+    const clearWarning = actions.setRuntimeError.mock.lastCall![0];
+    expect(clearWarning(failure)).toBe(failure);
+    expect(clearWarning({ ...failure, code: "project_switch_failed" })).not.toBeNull();
+    expect(clearWarning({ ...failure, code: "recents_refresh_failed" })).toBeNull();
+
+    const refresh = deferred();
+    actions.refreshRecentProjects.mockReturnValueOnce(refresh.promise);
+    const retry = actions.current.openRecentProject("old");
+    await vi.waitFor(() => expect(actions.resetProjectState).toHaveBeenCalledOnce());
+    const clearFailure = actions.setRuntimeError.mock.lastCall![0];
+    expect(clearFailure(failure)).toBeNull();
+    const unrelated = { source: "audio_playback", code: "renderer_not_ready" };
+    expect(clearFailure(unrelated)).toBe(unrelated);
+    refresh.resolve();
+    await retry;
+  });
+
   it("keeps autosave enabled but excludes other project commands during a slow retry", async () => {
     const actions = setup(true);
     const read = deferred();

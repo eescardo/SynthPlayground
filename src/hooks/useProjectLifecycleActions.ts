@@ -100,9 +100,7 @@ export const useProjectLifecycleActions = ({
       try {
         await refreshRecentProjects(activeId);
         setRefreshFailed(false);
-        setRuntimeError((current) =>
-          current?.code === "recents_refresh_failed" || current?.code === "project_switch_failed" ? null : current
-        );
+        setRuntimeError((current) => (current?.code === "recents_refresh_failed" ? null : current));
       } catch (error) {
         // The active project is already saved. Keep its predecessor reachable even if the read fails.
         if (previous) {
@@ -130,9 +128,10 @@ export const useProjectLifecycleActions = ({
   const activateProjectSnapshot = useCallback(
     (nextProject: Project, nextAssets: ProjectAssetLibrary = createEmptyProjectAssetLibrary()) => {
       resetProjectState(nextProject, nextAssets);
+      setRuntimeError((current) => (current?.source === "project_lifecycle" ? null : current));
       audioEngineRef.current?.replaceProject({ project: toAudioProject(nextProject), runtimeAssets: nextAssets });
     },
-    [audioEngineRef, resetProjectState]
+    [audioEngineRef, resetProjectState, setRuntimeError]
   );
 
   // Editing stays available during file reads and while the transaction waits
@@ -194,7 +193,6 @@ export const useProjectLifecycleActions = ({
       runExclusive(async () => {
         if (!name.trim()) return;
         try {
-          setRuntimeError(null);
           await switchToProject(createClonedProject(project, name), projectAssets);
         } catch (error) {
           const cause = toError(error);
@@ -267,7 +265,6 @@ export const useProjectLifecycleActions = ({
           const migratedState = hydrateProjectSnapshot(importedBundle.project, importedBundle.assets);
           const importedProject = prepareImportedProject(migratedState.project);
 
-          setRuntimeError(null);
           // The read resumed outside the input event. Cancel any pending autosave before starting the write.
           flushSync(() => setPending("switch"));
           await switchToProject(importedProject, migratedState.assets);

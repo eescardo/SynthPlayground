@@ -19,7 +19,7 @@ import {
   beginRecordingStart,
   cancelRecordingStart,
   claimRecordingPlaybackStart,
-  completeRecordingPlaybackStart,
+  isRecordingStartCurrent,
   type RecordingStartGate
 } from "@/lib/recordingStartGate";
 import { snapRecordedNoteStartBeat } from "@/lib/recordingTiming";
@@ -310,21 +310,14 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
   const beginRecordingPlayback = useCallback(
     async (trackId: string, cueBeat: number, token: number) => {
       await onBeginRecordingPlayback(trackId, cueBeat);
-      const startCompletion = completeRecordingPlaybackStart(recordingStartGateRef.current, token);
-      if (!startCompletion.current) {
-        if (startCompletion.ownsPlaybackStart && interaction.getMode() !== "playback") {
-          audioEngineRef.current?.stop();
-          setPlaying(false);
-        }
-        return;
-      }
+      if (!isRecordingStartCurrent(recordingStartGateRef.current, token)) return;
       recordPassRef.current = createRecordPassOverwrite(trackId, cueBeat);
       setRecordingTrackId(trackId);
       setRecordPhase("recording");
       setRecordCountIn(null);
       setPlaying(true);
     },
-    [audioEngineRef, interaction, onBeginRecordingPlayback, recordingStartGateRef, setPlaying]
+    [onBeginRecordingPlayback, recordingStartGateRef, setPlaying]
   );
 
   const startRecordMode = useCallback(async () => {
@@ -396,10 +389,7 @@ export function useRecordingController(args: UseRecordingControllerArgs) {
         setRecordCountIn(null);
         void beginRecordingPlayback(recordCountIn.trackId, recordCountIn.cueBeat, recordCountIn.token).catch(
           (error) => {
-            const startCompletion = completeRecordingPlaybackStart(recordingStartGateRef.current, recordCountIn.token);
-            if (!startCompletion.current) {
-              return;
-            }
+            if (!isRecordingStartCurrent(recordingStartGateRef.current, recordCountIn.token)) return;
             setRecordPhase("idle");
             interaction.finishTransport("recording");
             setRecordingActive(false);
