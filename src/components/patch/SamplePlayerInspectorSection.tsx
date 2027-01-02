@@ -50,7 +50,7 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
     setLoading(false);
     setStatus(null);
     return () => pendingImport.current?.abort();
-  }, [projectImportSignal, patchId, props.node.id]);
+  }, [projectImportSignal, importsDisabled, patchId, props.node.id]);
 
   const startRatio = typeof props.node.params.start === "number" ? props.node.params.start : 0;
   const endRatio = typeof props.node.params.end === "number" ? props.node.params.end : 1;
@@ -282,7 +282,11 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
             </div>
           </div>
         </div>
-        <button type="button" disabled={!sampleAsset || loading} onClick={() => void previewSample()}>
+        <button
+          type="button"
+          disabled={!sampleAsset || loading || importsDisabled}
+          onClick={() => void previewSample()}
+        >
           Preview
         </button>
       </div>

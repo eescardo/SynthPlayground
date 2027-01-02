@@ -408,9 +408,8 @@ test("an aborted clone leaves a full Recents list intact after reload", async ()
   );
 }, 120_000);
 
-test("a failed switch disables imports while pending and preserves an unsubmitted sample URL", async () => {
-  const { project } = createSamplePlayerCaptureProject();
-  project.patches[0].nodes[0].params.sampleAssetId = "";
+test("a failed switch disables imports and sample preview while pending and preserves an unsubmitted sample URL", async () => {
+  const { project, assets } = createSamplePlayerCaptureProject();
   await withSeededComposerPage(
     project,
     async (page) => {
@@ -418,6 +417,10 @@ test("a failed switch disables imports while pending and preserves an unsubmitte
       const input = page.locator('input[type="url"]');
       const draft = "https://example.com/draft.wav";
       await input.fill(draft);
+      const preview = page.getByRole("button", { name: "Preview", exact: true });
+      const status = page.locator(".sample-player-status");
+      await preview.click();
+      await expect(status).toContainText("Previewing trimmed sample");
       await abortNextSwitch(page);
       await page.getByRole("button", { name: "Projects", exact: true }).click();
       const imports = ["Import JSON", "Load URL", "Import Audio File"].map((name) =>
@@ -426,10 +429,14 @@ test("a failed switch disables imports while pending and preserves an unsubmitte
       await withRecentsWriteBlocked(page, async () => {
         await page.getByRole("button", { name: "New", exact: true }).click();
         for (const button of imports) await expect(button).toBeDisabled();
+        await expect(preview).toBeDisabled();
+        await expect(status).not.toContainText("Previewing trimmed sample");
         await expect(page.getByRole("button", { name: "Export JSON", exact: true })).toBeEnabled();
       });
       await expect(page.getByRole("alert")).toContainText("Failed to switch projects");
       for (const button of imports) await expect(button).toBeEnabled();
+      await expect(preview).toBeEnabled();
+      await expect(status).not.toContainText("Previewing trimmed sample");
       await expect(input).toHaveValue(draft);
 
       await abortNextSwitch(page);
@@ -439,7 +446,7 @@ test("a failed switch disables imports while pending and preserves an unsubmitte
       await expect(page.getByRole("alert")).toContainText("Failed to clone project");
       await expect(input).toHaveValue(draft);
     },
-    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+    { assets, env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
   );
 }, 120_000);
 

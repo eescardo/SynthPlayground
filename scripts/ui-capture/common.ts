@@ -100,8 +100,8 @@ export const openSeededPatchWorkspaceApp = async (page: Page, project: Project, 
   await expect(page.getByRole("button", { name: "Back to Composer" })).toBeVisible();
 };
 
-export const openSeededApp = async (page: Page, project: Project) => {
-  await seedProject(page, project);
+export const openSeededApp = async (page: Page, project: Project, assets?: SerializedProjectAssetLibrary) => {
+  await seedProject(page, project, assets);
   await page.goto("/");
   await expect(page.locator(".track-canvas-shell")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-testid="track-name-button"]').first()).toBeVisible();
