@@ -168,10 +168,10 @@ export class SynthWorkletProcessor extends BaseAudioWorkletProcessor {
         }
         this.currentStream.enqueueEvents?.([
           {
-            id: `${message.previewId}_off`,
+            id: `${message.previewId}_release`,
             type: "NoteOff",
             source: "preview",
-            sampleTime: Math.max(0, (this.currentStream.songSampleCounter || 0) + 256),
+            sampleTime: message.sampleTime ?? Math.max(0, (this.currentStream.songSampleCounter || 0) + 256),
             trackId: message.trackId,
             noteId: message.previewId
           }

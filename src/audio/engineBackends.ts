@@ -24,6 +24,7 @@ import { TRACK_PAN_CENTER } from "@/lib/trackPan";
 import {
   AudioProject,
   AudioRenderProject,
+  PreviewReleaseOptions,
   SchedulerEvent,
   TransportCommand,
   WorkletOutboundMessage
@@ -83,6 +84,7 @@ export interface AudioEngineBackend {
   setTrackMuted(trackId: string, muted: boolean, options?: { restoreVolume?: boolean }): void;
   play(startBeat?: number, options?: AudioEnginePlayOptions): Promise<void>;
   stop(): void;
+  getTransportGeneration(): number;
   getPlayheadBeat(): number;
   getSampleRate(): number;
   getCurrentSongSample(): number;
@@ -106,7 +108,7 @@ export interface AudioEngineBackend {
       holdUntilReleased?: boolean;
     }
   ): Promise<void>;
-  releasePreviewNote(trackId: string, previewId: string, options?: { forceStop?: boolean }): void;
+  releasePreviewNote(trackId: string, previewId: string, options?: PreviewReleaseOptions): void;
   setPreviewCaptureListener(
     listener: ((previewId: string | undefined, captures: PreviewProbeCapture[]) => void) | null
   ): void;
@@ -565,6 +567,10 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
     });
   }
 
+  getTransportGeneration(): number {
+    return this.transportGeneration;
+  }
+
   getPlayheadBeat(): number {
     if (!this.context || !this.project || !this.isPlaying) {
       return 0;
@@ -745,17 +751,19 @@ export class RealAudioEngineBackend implements AudioEngineBackend {
     });
   }
 
-  releasePreviewNote(trackId: string, previewId: string, options?: { forceStop?: boolean }): void {
+  releasePreviewNote(trackId: string, previewId: string, options?: PreviewReleaseOptions): void {
     this.worklet?.port.postMessage({
       type: "PREVIEW_RELEASE",
       trackId,
       previewId,
+      sampleTime: options?.sampleTime,
       forceStop: options?.forceStop
     });
   }
 }
 
 class FakeAudioEngineBackend implements AudioEngineBackend {
+  private transportGeneration = 0;
   private fakeSongStartTimeMs = 0;
   private isPlaying = false;
   private renderProject: AudioRenderProject | null = null;
@@ -804,14 +812,20 @@ class FakeAudioEngineBackend implements AudioEngineBackend {
     if (!this.project) {
       return;
     }
+    this.transportGeneration += 1;
     this.cueBeat = startBeat;
     this.fakeSongStartTimeMs = performance.now();
     this.isPlaying = true;
   }
 
   stop(): void {
+    this.transportGeneration += 1;
     this.isPlaying = false;
     this.recordingTrackId = null;
+  }
+
+  getTransportGeneration(): number {
+    return this.transportGeneration;
   }
 
   getPlayheadBeat(): number {
@@ -889,7 +903,7 @@ class FakeAudioEngineBackend implements AudioEngineBackend {
     void options;
   }
 
-  releasePreviewNote(trackId: string, previewId: string, options?: { forceStop?: boolean }): void {
+  releasePreviewNote(trackId: string, previewId: string, options?: PreviewReleaseOptions): void {
     void trackId;
     void previewId;
     void options;

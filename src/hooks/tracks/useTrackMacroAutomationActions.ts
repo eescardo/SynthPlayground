@@ -122,13 +122,21 @@ export function useTrackMacroAutomationActions({
         return;
       }
 
+      const engine = audioEngineRef.current;
+      if (!engine) return;
+      const generation = engine.getTransportGeneration();
+      const isCurrent = () => audioEngineRef.current === engine && engine.getTransportGeneration() === generation;
       window.setTimeout(() => {
-        audioEngineRef.current
-          ?.previewNote(trackId, pitchToVoct(previewPitch), 1, 0.9, {
+        if (!isCurrent()) return;
+        engine
+          .previewNote(trackId, pitchToVoct(previewPitch), 1, 0.9, {
             ignoreVolume: macroId !== TRACK_VOLUME_AUTOMATION_ID
           })
-          .then(() => applyPreviewState(trackId, macroId, normalized, options?.beat))
+          .then(() => {
+            if (isCurrent()) applyPreviewState(trackId, macroId, normalized, options?.beat);
+          })
           .catch((error) => {
+            if (!isCurrent()) return;
             const previewError = toError(error);
             setRuntimeError(
               createSproutError({

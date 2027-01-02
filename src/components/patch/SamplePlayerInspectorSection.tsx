@@ -120,6 +120,7 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
   };
 
   const previewSample = async () => {
+    if (projectImportSignal.aborted) return;
     if (sampleAssetMissing) {
       setStatus({
         tone: "error",
@@ -134,11 +135,13 @@ export function SamplePlayerInspectorSection(props: SamplePlayerInspectorSection
     setStatus({ tone: "info", message: "Previewing trimmed sample..." });
     try {
       await previewSampleAsset(sampleAsset, {
+        signal: projectImportSignal,
         startRatio,
         endRatio,
         loop: props.node.params.mode === "loop"
       });
     } catch (error) {
+      if (projectImportSignal.aborted) return;
       setStatus({ tone: "error", message: formatSamplePlayerError(error, sampleAsset.name) });
     }
   };
