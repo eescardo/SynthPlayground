@@ -33,6 +33,8 @@ interface UseProjectLifecycleActionsArgs {
   playback: {
     stopPlayback: () => void;
   };
+  finishEditing: () => void;
+  setWriteLocked: (locked: boolean) => void;
   commitProjectChange: CommitProjectChange;
   resetProjectState: (nextProject: Project, nextAssets?: ProjectAssetLibrary) => void;
   refreshFailed: boolean;
@@ -50,6 +52,8 @@ export const useProjectLifecycleActions = ({
   setRecentProjects,
   audioEngineRef,
   playback,
+  finishEditing,
+  setWriteLocked,
   commitProjectChange,
   resetProjectState,
   refreshRecentProjects,
@@ -147,20 +151,28 @@ export const useProjectLifecycleActions = ({
       importController.abort();
       try {
         previous = await saveProjectSwitch(
-          () => ({ project: createProjectSnapshot(source.current.project), assets: source.current.assets }),
+          () => {
+            // Transport and editing can restart while IndexedDB waits. Finalize those edits
+            // before sealing this session for the rest of the transaction.
+            flushSync(() => {
+              finishEditing();
+              playback.stopPlayback();
+              setWriteLocked(true);
+            });
+            return { project: createProjectSnapshot(source.current.project), assets: source.current.assets };
+          },
           { project: activeProject, assets: nextAssets }
         );
-        // Transport can restart during storage. Stop the current recorder before its editor unmounts.
-        playback.stopPlayback();
         activateProjectSnapshot(activeProject, nextAssets);
       } finally {
+        setWriteLocked(false);
         setImportController(new AbortController());
       }
       // Allow edits and imports in the incoming project while Recents is refreshing.
       setPending("busy");
       await refreshRecents(activeProject.id, previous);
     },
-    [activateProjectSnapshot, importController, playback, refreshRecents]
+    [activateProjectSnapshot, finishEditing, importController, playback, refreshRecents, setWriteLocked]
   );
 
   const createNewProject = useCallback(

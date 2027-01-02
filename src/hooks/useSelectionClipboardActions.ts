@@ -124,22 +124,23 @@ export function useSelectionClipboardActions({
     await writeClipboardPayload(payload);
   }, [contentSelection.automationKeyframeSelectionKeys, contentSelection.noteKeys, project, writeClipboardPayload]);
 
-  const cutSelectedNotes = useCallback(async () => {
+  const cutSelectedNotes = useCallback(() => {
     const payload = buildNoteClipboardPayload(
       project,
       contentSelection.noteKeys,
       contentSelection.automationKeyframeSelectionKeys
     );
     if (!payload) {
-      return;
+      return Promise.resolve();
     }
-    await writeClipboardPayload(payload);
+    const write = writeClipboardPayload(payload);
     deleteSelectedNotes(
       contentSelection,
       contentSelection.noteKeys.length > 0 && selectionBeatRange
         ? { eraseAutomationRange: selectionBeatRange }
         : undefined
     );
+    return write;
   }, [contentSelection, deleteSelectedNotes, project, selectionBeatRange, writeClipboardPayload]);
 
   const deleteSelectedNoteSelection = useCallback(() => {
@@ -157,19 +158,20 @@ export function useSelectionClipboardActions({
     await writeClipboardPayload(payload);
   }, [project, selectionBeatRange, writeClipboardPayload]);
 
-  const cutAllTracksInSelection = useCallback(async () => {
+  const cutAllTracksInSelection = useCallback(() => {
     if (!selectionBeatRange) {
-      return;
+      return Promise.resolve();
     }
     const payload = buildAllTracksClipboardPayload(project, selectionBeatRange);
     if (!payload) {
-      return;
+      return Promise.resolve();
     }
-    await writeClipboardPayload(payload);
+    const write = writeClipboardPayload(payload);
     commitProjectChange((current) => cutBeatRangeAcrossAllTracks(current, selectionBeatRange), {
       actionKey: "timeline:cut-all-tracks"
     });
     setContentSelection(EMPTY_CONTENT_SELECTION);
+    return write;
   }, [commitProjectChange, project, selectionBeatRange, setContentSelection, writeClipboardPayload]);
 
   const deleteAllTracksInSelection = useCallback(() => {

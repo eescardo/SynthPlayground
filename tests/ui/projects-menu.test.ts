@@ -117,6 +117,59 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
   );
 }, 120_000);
 
+test("New accepts edits until the final snapshot and blocks shortcuts until commit", async () => {
+  const project = createDefaultProject();
+  project.name = "Source";
+  project.global.tempo = 120;
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      const tempo = page.getByRole("spinbutton", { name: "Tempo" });
+      await projects.click();
+      // Keep the actual switch transaction alive after the outgoing project has been written.
+      const release = await page.evaluateHandle(() => {
+        let holding = true;
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, key) {
+          const request = put.call(this, value, key);
+          if (key === "recent_projects") {
+            IDBObjectStore.prototype.put = put;
+            const store = this;
+            store.get(key).onsuccess = function () {
+              if (holding) store.get("recent_projects").onsuccess = this.onsuccess;
+            };
+          }
+          return request;
+        };
+        return () => {
+          holding = false;
+          IDBObjectStore.prototype.put = put;
+        };
+      });
+      try {
+        await withRecentsWriteBlocked(page, async () => {
+          await page.getByRole("button", { name: "New", exact: true }).click();
+          await tempo.fill("155");
+        });
+        await expect(page.locator("main.app")).toHaveJSProperty("inert", true);
+        await page.keyboard.press("Control+z");
+        await page.keyboard.press("Space");
+        await expect(page.locator(".transport-right input[type=number]")).toHaveValue("155");
+        await expect(page.locator('[aria-label="Composer mode"]')).toHaveText("Editing");
+      } finally {
+        await release.evaluate((unlock) => unlock());
+        await release.dispose();
+      }
+      await expect(page.locator(".transport-project-name")).toHaveText("New Project");
+      await projects.click();
+      await page.getByRole("button", { name: "Source", exact: true }).click();
+      await expect(tempo).toHaveValue("155");
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
 test("New releases a recording started while the outgoing project is being saved", async () => {
   const project = createDefaultProject();
   project.name = "Source";

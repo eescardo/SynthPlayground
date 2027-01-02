@@ -133,6 +133,12 @@ export function useProjectHost() {
     recentProjects,
     audioEngineRef,
     playback,
+    finishEditing: () => {
+      // Inline renames commit on blur. Include them and held placements in the outgoing snapshot.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      editorRef.current?.releaseHeldNotes();
+    },
+    setWriteLocked: session.setWriteLocked,
     commitProjectChange,
     resetProjectState,
     refreshRecentProjects,

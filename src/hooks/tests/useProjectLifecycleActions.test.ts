@@ -1,6 +1,9 @@
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountHook } from "./mountHook";
+import { useActiveProject } from "@/hooks/app/useActiveProject";
+import { useAppProjectChanges } from "@/hooks/app/useAppProjectChanges";
+import { useAppProjectHistory } from "@/hooks/app/useAppProjectHistory";
 import { useProjectAutosave } from "@/hooks/app/useAppBootstrap";
 import { useProjectLifecycleActions } from "@/hooks/useProjectLifecycleActions";
 import { createComposerInteraction } from "@/lib/composerInteraction";
@@ -37,6 +40,8 @@ function createOptions(refreshFailed = false) {
     setRecentProjects: vi.fn(),
     audioEngineRef: { current: null },
     playback: { stopPlayback: vi.fn() },
+    finishEditing: vi.fn(),
+    setWriteLocked: vi.fn(),
     commitProjectChange: vi.fn(),
     resetProjectState: vi.fn(),
     refreshFailed,
@@ -163,6 +168,54 @@ describe("project lifecycle", () => {
     expect(saveProjectState).toHaveBeenCalledOnce();
   });
 
+  it.each(["success", "failure"])("seals only the final snapshot and resumes editing on %s", async (result) => {
+    const options = createOptions();
+    const ready = deferred();
+    const snapshot = deferred<RecentProjectSnapshot>();
+    const complete = deferred();
+    vi.mocked(saveProjectSwitch).mockImplementationOnce(async (getPrevious) => {
+      await ready.promise;
+      const previous = getPrevious();
+      snapshot.resolve(previous);
+      await complete.promise;
+      if (result === "failure") throw new Error("Storage full");
+      return previous;
+    });
+    const hook = mountHook(() => {
+      const active = useActiveProject();
+      const changes = useAppProjectChanges(active);
+      const actions = useProjectLifecycleActions({ ...options, ...active, ...changes });
+      return { ...active, ...changes, ...actions, ...useAppProjectHistory(active) };
+    });
+    flushSync(() => hook.current.resetProjectState(options.project, options.projectAssets));
+    const source = hook.current;
+    const switching = flushSync(() => source.createNewProject());
+    expect(hook.current.writeLocked).toBe(false);
+    flushSync(() => source.commitProjectChange((p) => ({ ...p, global: { ...p.global, tempo: 155 } })));
+    // A focused rename can still commit on blur as the switch takes the snapshot.
+    options.finishEditing.mockImplementation(() => source.commitProjectChange((p) => ({ ...p, name: "Final edit" })));
+    ready.resolve();
+    const saved = await snapshot.promise;
+    expect(saved.project.name).toBe("Final edit");
+    expect(saved.project.global.tempo).toBe(155);
+    expect(hook.current.writeLocked).toBe(true);
+    const sealed = hook.current.project;
+    flushSync(() => {
+      source.undoProject();
+      source.commitProjectChange((p) => ({ ...p, name: "Late edit" }));
+      source.setProjectAssets({ samplePlayerById: {} });
+    });
+    expect(hook.current.project).toBe(sealed);
+    expect(hook.current.projectAssets).toBe(saved.assets);
+    complete.resolve();
+    await switching;
+    await vi.waitFor(() => expect(hook.current.writeLocked).toBe(false));
+    if (result === "failure") expect(hook.current.project).toBe(sealed);
+    else expect(hook.current.project.id).not.toBe(source.project.id);
+    flushSync(() => hook.current.commitProjectChange((p) => ({ ...p, name: "Editable" })));
+    expect(hook.current.project.name).toBe("Editable");
+  });
+
   it("autosaves edits to a new project while its Recents refresh still excludes project commands", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const hook = setup();
@@ -198,9 +251,8 @@ describe("project lifecycle", () => {
     const interaction = createComposerInteraction();
     const write = deferred();
     vi.mocked(saveProjectSwitch).mockImplementationOnce(async (getPrevious) => {
-      const previous = getPrevious();
       await write.promise;
-      return previous;
+      return getPrevious();
     });
     const pending = actions.current.createNewProject();
     expect(actions.playback.stopPlayback).toHaveBeenCalledOnce();

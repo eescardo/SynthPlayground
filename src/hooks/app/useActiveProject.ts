@@ -10,6 +10,7 @@ import type { Project } from "@/types/music";
 
 interface Session {
   revision: number;
+  writeLocked: boolean;
   history: HistoryState<Project>;
   assets: ProjectAssetLibrary;
   selectedTrackId: string | undefined;
@@ -19,6 +20,7 @@ function openSession(revision: number, project: Project, assets: ProjectAssetLib
   const history = createHistory(project);
   return {
     revision,
+    writeLocked: false,
     history: { ...history, current: freezeProjectSnapshot(history.current) },
     assets,
     selectedTrackId: project.tracks[0]?.id
@@ -35,7 +37,7 @@ function useSessionSetter<K extends Exclude<keyof Session, "revision">>(
   return useCallback(
     (update) => {
       setSession((current) => {
-        if (current.revision !== revision) return current;
+        if (current.revision !== revision || (current.writeLocked && field !== "writeLocked")) return current;
         const next = typeof update === "function" ? update(current[field]) : update;
         return Object.is(next, current[field]) ? current : { ...current, [field]: next };
       });
@@ -52,6 +54,8 @@ export function useActiveProject() {
 
   return {
     revision: session.revision,
+    writeLocked: session.writeLocked,
+    setWriteLocked: useSessionSetter(setSession, session.revision, "writeLocked"),
     project: session.history.current,
     projectAssets: session.assets,
     selectedTrackId: session.selectedTrackId,
