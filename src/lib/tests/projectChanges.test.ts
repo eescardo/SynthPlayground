@@ -27,6 +27,23 @@ const createProject = (endBeat = 8, noteEndBeat = 4): Project => {
 };
 
 describe("project change boundary", () => {
+  it.each([false, true])(
+    "rejects a replacement ID before notifying or changing history (skipHistory=%s)",
+    (skipHistory) => {
+      const history = createHistory(createProject());
+      const onCommitted = vi.fn();
+      const originalId = history.current.id;
+
+      expect(() =>
+        applyProjectChange(history, (project) => ({ ...project, id: "other" }), { skipHistory, onCommitted })
+      ).toThrow("Project edits cannot change the project ID");
+
+      expect(onCommitted).not.toHaveBeenCalled();
+      expect(history.current.id).toBe(originalId);
+      expect(history.past).toEqual([]);
+    }
+  );
+
   it("commits a note extension and its explicit end as one undoable, redoable edit", () => {
     const history = createHistory(createProject());
     freezeProjectSnapshot(history.current);

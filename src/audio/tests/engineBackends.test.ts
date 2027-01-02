@@ -223,8 +223,7 @@ describe("audio engine live mute transitions", () => {
 
   it("resets transport state when replacing the project", () => {
     const project = createDefaultProject();
-    const nextProject = createDefaultProject();
-    nextProject.id = "replacement_project";
+    const nextProject = { ...createDefaultProject(), id: "replacement_project" };
 
     const backend = new RealAudioEngineBackend();
     const postMessage = vi.fn();
