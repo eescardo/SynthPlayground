@@ -6,6 +6,9 @@ import { usePathname } from "next/navigation";
 // A project replacement used to reuse the same scroll element. Keep the
 // viewport for that route, but start fresh when navigating to the other one.
 interface CanvasViewport {
+  // The replacement canvas needs its padding on the first render, before restoring scroll.
+  width: number;
+  height: number;
   left: number;
   top: number;
   beatWidth?: number;
@@ -15,7 +18,7 @@ export const CanvasViewportContext = createContext<CanvasViewport | null>(null);
 
 export function useRouteViewport() {
   const pathname = usePathname();
-  return useMemo(() => ({ pathname, left: 0, top: 0 }), [pathname]);
+  return useMemo(() => ({ pathname, left: 0, top: 0, width: 0, height: 0 }), [pathname]);
 }
 
 export function useCanvasViewport(elementRef: RefObject<HTMLElement | null>) {

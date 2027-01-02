@@ -52,10 +52,19 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       const pitch = page.getByRole("button", { name: "Placement pitch C4+25", exact: true });
       await expect(pitch).toBeVisible();
       const timeline = page.locator(".track-canvas-shell");
-      const offset = await timeline.evaluate((element) => {
-        element.scrollLeft = 120;
+      const initialBeatWidth = Number(await timeline.getAttribute("data-beat-width"));
+      await timeline.evaluate((element) => {
+        element.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, cancelable: true }));
+      });
+      const beatWidth = Number(await timeline.getAttribute("data-beat-width"));
+      expect(beatWidth).toBeGreaterThan(initialBeatWidth);
+      const offset = await timeline.evaluate(async (element) => {
+        // Let the zoom anchor correction run before scrolling into the right padding.
+        await new Promise(requestAnimationFrame);
+        element.scrollLeft = element.scrollWidth;
         return element.scrollLeft;
       });
+      expect(offset).toBeGreaterThan(0);
       await tempo.fill("131");
       const tempoBox = (await tempo.boundingBox())!;
       await projects.click();
@@ -86,6 +95,8 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       await expect(page.locator(".transport-project-name")).toHaveText("Variation");
       await expect(pitch).toBeVisible();
       await expect.poll(() => timeline.evaluate((element) => element.scrollLeft)).toBe(offset);
+      await expect(timeline).toHaveAttribute("data-beat-width", String(beatWidth));
+      await expect(timeline).toHaveAttribute("data-visible-beat-start", String(offset / beatWidth));
       const copy = await readActiveProject(page);
       expect(copy.id).not.toBe(project.id);
       expect(copy.global.tempo).toBe(131);
@@ -100,6 +111,30 @@ test("clone prompts for a name and keeps independent edits in recents", async ()
       await menu.getByRole("button", { name: "Variation" }).click();
       await expect(tempo).toHaveValue("146");
       expect((await readActiveProject(page)).id).toBe(copy.id);
+    },
+    { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
+  );
+}, 120_000);
+
+test("New releases a recording started while the outgoing project is being saved", async () => {
+  const project = createDefaultProject();
+  project.name = "Source";
+  await withSeededComposerPage(
+    project,
+    async (page) => {
+      const mode = page.getByRole("status", { name: "Composer mode" });
+      const record = page.getByRole("button", { name: "Record", exact: true });
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      await withRecentsWriteBlocked(page, async () => {
+        await page.getByRole("button", { name: "New", exact: true }).click();
+        await record.click();
+        await expect(mode).toHaveText("Recording");
+      });
+      await expect(page.locator(".transport-project-name")).toHaveText("New Project");
+      await expect(mode).toHaveText("Editing");
+      await record.click();
+      await expect(mode).toHaveText("Recording");
+      await expect(page.locator(".recording-dock")).toBeVisible();
     },
     { env: { NEXT_PUBLIC_UI_CAPTURE_FAKE_AUDIO: "1" } }
   );

@@ -70,11 +70,17 @@ export function PatchEditorStage(props: PatchEditorStageProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  useCanvasViewport(scrollRef);
+  const savedViewport = useCanvasViewport(scrollRef);
   const pointerCanvasFocusRef = useRef(false);
   const popoverOpenedByPointerRef = useRef(false);
   const clearKeyboardFocusAfterPointerPopoverToggleRef = useRef(false);
-  const [scrollViewport, setScrollViewport] = useState({ left: 0, top: 0, width: 0, height: 0 });
+  const [scrollViewport, setScrollViewport] = useState(() => ({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    ...savedViewport
+  }));
   const [deletePreviewNodeId, setDeletePreviewNodeId] = useState<string | null>(null);
   const [deletePreviewConnectionId, setDeletePreviewConnectionId] = useState<string | null>(null);
   const [clearPreviewActive, setClearPreviewActive] = useState(false);
@@ -96,14 +102,19 @@ export function PatchEditorStage(props: PatchEditorStageProps) {
   );
   const contentCanvasSize = useMemo(() => resolvePatchCanvasSize(visibleLayoutNodes), [visibleLayoutNodes]);
   const diagramSize = useMemo(() => resolvePatchDiagramSize(visibleLayoutNodes), [visibleLayoutNodes]);
-  const updateScrollViewport = useCallback((element: HTMLDivElement) => {
-    setScrollViewport({
-      left: element.scrollLeft,
-      top: element.scrollTop,
-      width: element.clientWidth,
-      height: element.clientHeight
-    });
-  }, []);
+  const updateScrollViewport = useCallback(
+    (element: HTMLDivElement) => {
+      const metrics = {
+        left: element.scrollLeft,
+        top: element.scrollTop,
+        width: element.clientWidth,
+        height: element.clientHeight
+      };
+      if (savedViewport) Object.assign(savedViewport, metrics);
+      setScrollViewport(metrics);
+    },
+    [savedViewport]
+  );
 
   const handleZoomChange = useCallback(
     (zoom: number) => {

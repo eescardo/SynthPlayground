@@ -57,8 +57,8 @@ export function TrackCanvas(props: TrackCanvasProps) {
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [editingTrackName, setEditingTrackName] = useState("");
   const [selectedContentTabStopFocused, setSelectedContentTabStopFocused] = useState(false);
-  const [viewportWidth, setViewportWidth] = useState(0);
-  const [scrollLeft, setScrollLeft] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(savedViewport?.width ?? 0);
+  const [scrollLeft, setScrollLeft] = useState(savedViewport?.left ?? 0);
   const [beatWidth, setBeatWidth] = useState(() => savedViewport?.beatWidth ?? BEAT_WIDTH);
   beatWidthRef.current = beatWidth;
   const {
@@ -283,13 +283,16 @@ export function TrackCanvas(props: TrackCanvasProps) {
     if (!wrapper) {
       return;
     }
-    const updateViewportWidth = () => setViewportWidth(wrapper.clientWidth);
-    const updateScrollLeft = () => setScrollLeft(wrapper.scrollLeft);
-    const updateViewportMetrics = () => {
-      updateViewportWidth();
-      updateScrollLeft();
+    const updateViewportWidth = () => {
+      if (savedViewport) savedViewport.width = wrapper.clientWidth;
+      setViewportWidth(wrapper.clientWidth);
     };
-    updateViewportMetrics();
+    const updateScrollLeft = () => {
+      if (savedViewport) savedViewport.left = wrapper.scrollLeft;
+      setScrollLeft(wrapper.scrollLeft);
+    };
+    updateViewportWidth();
+    updateScrollLeft();
     const observer = new ResizeObserver(updateViewportWidth);
     observer.observe(wrapper);
     wrapper.addEventListener("scroll", updateScrollLeft, { passive: true });
@@ -297,7 +300,7 @@ export function TrackCanvas(props: TrackCanvasProps) {
       observer.disconnect();
       wrapper.removeEventListener("scroll", updateScrollLeft);
     };
-  }, []);
+  }, [savedViewport]);
 
   const getCanvasPoint = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
